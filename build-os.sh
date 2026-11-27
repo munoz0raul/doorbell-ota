@@ -8,7 +8,7 @@
 # ./build/.
 #
 #   ./build-os.sh --kasfile kas/iq-9075-evk.yml
-#   ./build-os.sh --kasfile kas/iq-8275-evk.yml --dl-dir /caches/downloads \
+#   ./build-os.sh --kasfile kas/iq-9075-evk.yml --dl-dir /caches/downloads \
 #                 --sstate-dir /caches/sstate --lock locks/qli-2.1.lock.yml
 #
 # Requires: docker (kas-container runs bitbake in a pinned container), ~50 GB free.

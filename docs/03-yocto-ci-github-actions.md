@@ -129,7 +129,7 @@ server's and update‑server's addresses never appear in YAML:
 ### Lane B — `yocto-os.yml` (the OS)
 
 Triggers on **OS‑side** changes only: `kas/**`, `meta-doorbell/**`, `locks/**`, `build-os.sh`. Fires per push
-to `main`, or manually via **Run workflow** (pick the board).
+to `main`, or manually via **Run workflow**. This tutorial targets the **IQ‑9075** (`kas/iq-9075-evk.yml`).
 
 What it does, step by step:
 
@@ -146,18 +146,19 @@ What it does, step by step:
 # the shape (full file: .github/workflows/yocto-os.yml)
 on:
   push: { branches: [main], paths: [ "kas/**", "meta-doorbell/**", "locks/**", "build-os.sh" ] }
-  workflow_dispatch: { inputs: { board: { type: choice, options: [iq-9075-evk, iq-8275-evk] } } }
+  workflow_dispatch:
 jobs:
   build:
     runs-on: [self-hosted, yocto, dragonwing]
+    env: { BOARD: iq-9075-evk }
     steps:
       - uses: actions/checkout@v4
       - run: ./build-os.sh --kasfile "kas/${BOARD}.yml" --dl-dir "$DL_DIR" --sstate-dir "$SSTATE_DIR"
       - uses: actions/upload-artifact@v4   # os-<board>-<sha>
 ```
 
-`concurrency` pins it to **one build per board at a time** — two Yocto builds sharing one `sstate` will
-corrupt each other.
+`concurrency` pins it to **one build at a time** — two Yocto builds sharing one `sstate` will corrupt each
+other.
 
 ### Lane A — `apps.yml` (the containers)
 

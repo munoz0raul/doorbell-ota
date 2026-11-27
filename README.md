@@ -59,7 +59,7 @@ Point a USB webcam at your door. The doorbell runs face detection + recognition 
                            │  OTA  (aktualizr-lite polls, mTLS)
                            ▼
             ┌────────────────────────────┐
-            │  Dragonwing board in field  │   IQ-9075 (HTP v73) or IQ-8275 (v75)
+            │  Dragonwing IQ-9075 in field│   IQ-9075 EVK (HTP v73)
             │  QLI + containers:          │   • doorbell  → HTP NPU inference
             │    doorbell / doorbell-web  │   • doorbell-web → :8070 dashboard
             └────────────────────────────┘
@@ -80,7 +80,7 @@ Each doc is self‑contained but they build on each other. Newcomers: read **00*
 | # | Doc | What you'll have at the end |
 |---|-----|-----------------------------|
 | 00 | [**Architecture & the product**](docs/00-architecture.md) | A mental model of every box above and how a `git push` becomes a field update. |
-| 01 | [**AI pipeline: InsightFace → AI Hub → IQ9**](docs/01-ai-pipeline-insightface-aihub-iq9.md) | The two NPU context binaries per board, reproducibly compiled and quantized. |
+| 01 | [**AI pipeline: InsightFace → AI Hub → IQ9**](docs/01-ai-pipeline-insightface-aihub-iq9.md) | The two NPU context binaries for the IQ‑9075 (v73), reproducibly compiled and quantized. |
 | 02 | [**The app as a container**](docs/02-app-container.md) | `doorbell` + `doorbell-web` images that reach the HTP from inside Docker. |
 | 03 | [**Yocto build in CI (self‑hosted runner)**](docs/03-yocto-ci-github-actions.md) | A GitHub Action that builds your QLI image on your own build server and ships the artifact back. |
 | 04 | [**Update‑server: hosting + the key ceremony**](docs/04-update-server-hosting-and-keys.md) | A running `fioserver` with its TUF root, PKI, and admin — and *you* holding the keys. |
@@ -108,9 +108,9 @@ doorbell-ota/
 
 This tutorial distills work that is already proven end‑to‑end:
 
-- The **demo** — model porting, the container NPU plumbing, IQ‑8275 **and** IQ‑9075 support — lives in
+- The **demo** — model porting, the container NPU plumbing, IQ‑9075 (v73) support — lives in
   [`munoz0raul/dorbell`](https://github.com/munoz0raul/dorbell) and is consolidated here in docs 01–02.
-- The **self‑hosted Foundries OTA pattern** (update‑server, poll/build, aktualizr‑lite, per‑board
+- The **self‑hosted Foundries OTA pattern** (update‑server, poll/build, aktualizr‑lite, staged
   rollouts) was validated in [`munoz0raul/electronica-voice-workshop`](https://github.com/munoz0raul/electronica-voice-workshop)
   and is re‑applied here to the doorbell, with CI moved onto a real build server.
 

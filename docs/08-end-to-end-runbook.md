@@ -8,7 +8,7 @@
 > the Target tag. Nothing here contains a real host, IP, token, or password — fill in your own.
 
 ```
- [A] one-time infra      [B] per-board provision     [C] everyday: ship an update
+ [A] one-time infra      [B] per-device provision    [C] everyday: ship an update
  ─────────────────       ───────────────────────     ───────────────────────────
  build server + runner   flash QLI                    edit model/app → git push
  update-server + keys    enroll + approve             CI builds → stage Target
@@ -57,8 +57,8 @@ fiocli login localdev http://doorbell-ota.lan:8080     # admin:admin
 ### B1. Build the OS image — [docs/03](03-yocto-ci-github-actions.md)
 
 Either push a change under `kas/**` (CI builds it on the runner), or run it manually: Actions → *yocto-os* →
-Run workflow → pick `iq-9075-evk`. Download the `os-iq-9075-evk-<sha>` artifact (contains the
-`*.qcomflash.tar.gz`). First build is cold (hours); later builds reuse the caches.
+Run workflow. Download the `os-iq-9075-evk-<sha>` artifact (contains the `*.qcomflash.tar.gz`). First build is
+cold (hours); later builds reuse the caches.
 
 ### B2. Flash the board
 
@@ -82,11 +82,11 @@ fiocli --context=localdev devices approve <user-code>
 
 The device now holds its mTLS cert and a ready `sota.toml`, and polls the gateway every ~5 s.
 
-### B4. Pre‑stage the per‑board bits the image doesn't carry — [docs/02](02-app-container.md)
+### B4. Pre‑stage the per‑device bits the image doesn't carry — [docs/02](02-app-container.md)
 
 The CPU fallback InsightFace models aren't in the image (NPU inference doesn't need them). If you want the CPU
 fallback available, drop them into `/root/.insightface` on the board once. Nothing else is needed — the NPU
-context binaries are baked into the `doorbell` image for both boards.
+context binaries (IQ‑9075 / v73) are baked into the `doorbell` image.
 
 ---
 
@@ -136,7 +136,7 @@ device‑local state is never part of a Target ([docs/00](00-architecture.md), [
 
 When you changed a Yocto layer instead, the flow is the same but with the OS half — pass `--ostree-repo` +
 `--hardware-id` instead of `--ostree-hash`, and the board reboots once into the new deployment. See
-[docs/05](05-ota-build-and-rollout.md) Part 2, and Part 3 for keeping IQ‑9075 and IQ‑8275 Targets apart.
+[docs/05](05-ota-build-and-rollout.md) Part 2, and Part 3 for canary/ring rollouts across multiple IQ‑9075s.
 
 ---
 

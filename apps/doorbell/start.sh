@@ -3,8 +3,9 @@
 # to the Weston UID to draw on screen. Does four things the static compose cannot:
 #   1. Find the board DSP cdsp dir and symlink it to /usr/lib/dsp/cdsp (the path
 #      the in-container FastRPC lib probes for the shell + QNN skel). Needs root.
-#   2. Derive DOORBELL_SOC_TAG from the HTP skel version so doorbell.py picks the
-#      matching context binary (v75→qcs8275, v73→qcs9075).
+#   2. Set DOORBELL_SOC_TAG=qcs9075 so doorbell.py loads the IQ-9075 (HTP v73)
+#      context binary. This is an IQ-9075-only product; it warns if the board's
+#      HTP skel isn't v73.
 #   3. Prepare the shared product-state dir (/var/doorbell) so the dashboard can
 #      read the roster + detection log the app writes.
 #   4. Drop to the Weston UID (gosu) so Weston's UID-based XWayland auth lets the
@@ -12,19 +13,19 @@
 set -euo pipefail
 
 # --- 1 + 2: DSP skel detection + /usr/lib/dsp/cdsp symlink + SoC tag ----------
+# IQ-9075-only product: the context binary is always the HTP v73 (qcs9075) pair.
 DSP_CDSP_DIR=""
-DOORBELL_SOC_TAG=""
+DOORBELL_SOC_TAG=qcs9075
 for d in $(find /usr/share/qcom -type d -path '*/dsp/cdsp' 2>/dev/null); do
     if [ -e "$d/fastrpc_shell_unsigned_3" ] && \
        ls "$d"/libQnnHtpV*Skel.so 2>/dev/null | grep -q .; then
         DSP_CDSP_DIR="$d"
         htp_skel=$(ls "$d"/libQnnHtpV*Skel.so 2>/dev/null | head -1)
         htp_ver=$(basename "$htp_skel" | sed 's/libQnnHtpV\([0-9]*\)Skel\.so/\1/')
-        case "$htp_ver" in
-            73) DOORBELL_SOC_TAG=qcs9075 ;;
-            75) DOORBELL_SOC_TAG=qcs8275 ;;
-        esac
-        echo "[doorbell] DSP: $DSP_CDSP_DIR (HTP v${htp_ver}, SoC=${DOORBELL_SOC_TAG:-unknown})"
+        if [ "$htp_ver" != 73 ]; then
+            echo "[doorbell] WARNING: HTP v${htp_ver} detected, but this is an IQ-9075 (v73) build." >&2
+        fi
+        echo "[doorbell] DSP: $DSP_CDSP_DIR (HTP v${htp_ver}, SoC=${DOORBELL_SOC_TAG})"
         break
     fi
 done

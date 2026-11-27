@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/siemens/kas/master/kas/schema-kas.json
 #
-# common.yml — shared config for every board, included by the per-board kas files.
+# common.yml — shared config included by the IQ-9075 kas file (kas/iq-9075-evk.yml).
 # It brings in the Foundries SOTA (Software Over The Air) base and points the
 # device's aktualizr-lite at YOUR self-hosted update-server.
 #

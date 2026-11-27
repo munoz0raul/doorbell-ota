@@ -26,16 +26,10 @@ on:
       - "build-os.sh"
       - ".github/workflows/yocto-os.yml"
   workflow_dispatch:
-    inputs:
-      board:
-        description: "Board to build"
-        type: choice
-        default: iq-9075-evk
-        options: [iq-9075-evk, iq-8275-evk]
 
 concurrency:
-  # One OS build at a time per board — Yocto builds are heavy and share caches.
-  group: yocto-os-${{ github.event.inputs.board || 'iq-9075-evk' }}
+  # One OS build at a time — Yocto builds are heavy and share caches.
+  group: yocto-os-iq-9075-evk
   cancel-in-progress: false
 
 jobs:
@@ -44,7 +38,8 @@ jobs:
     runs-on: [self-hosted, yocto, dragonwing]
     timeout-minutes: 600
     env:
-      BOARD: ${{ github.event.inputs.board || 'iq-9075-evk' }}
+      # This tutorial targets the IQ-9075 only.
+      BOARD: iq-9075-evk
       # Build-server-local cache paths (repo Variables; default to in-tree if unset).
       DL_DIR: ${{ vars.YOCTO_DL_DIR || '' }}
       SSTATE_DIR: ${{ vars.YOCTO_SSTATE_DIR || '' }}

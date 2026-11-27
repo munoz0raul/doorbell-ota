@@ -75,8 +75,8 @@ RUN cp /tmp/dorbell/doorbell.py /app/ && cp -r /tmp/dorbell/qnn_context /app/
 
 The doorbell app lives in its own public repo; this repo stays thin and always tracks the demo. **CI passes
 the resolved commit SHA as `DORBELL_REF`**, so a given Target is byte‑for‑byte reproducible (see
-[docs/03](03-yocto-ci-github-actions.md)). Both boards' context binaries (`qnn_context/`) are copied in —
-~5 MB total — and `start.sh` selects the right pair at runtime.
+[docs/03](03-yocto-ci-github-actions.md)). The IQ‑9075 (v73/`qcs9075`) context binaries (`qnn_context/`) are
+copied in — ~5 MB — and `start.sh` pins the app to that pair at runtime.
 
 ### The one addition this repo makes: `doorbell_sink.py`
 
@@ -92,7 +92,7 @@ hook is the *only* change you ever make to the upstream app.
 ### What is **not** baked in
 
 The InsightFace CPU ONNX models (`buffalo_sc`) are left out — large, and only needed for the CPU fallback.
-Pre‑stage them once per board and mount read‑only; absent is fine, because the NPU path doesn't read them.
+Pre‑stage them once and mount read‑only; absent is fine, because the NPU path doesn't read them.
 
 ## `start.sh`: the four things static compose can't do
 
@@ -102,9 +102,9 @@ drops to a non‑root UID. Four jobs:
 1. **Find the board's DSP `cdsp` directory and symlink it to `/usr/lib/dsp/cdsp`.** The in‑container FastRPC
    library probes that hardcoded path for `fastrpc_shell_unsigned_3` + `libQnnHtpV*Skel.so`. The board keeps
    them under `/usr/share/qcom/...`; the script `find`s the real dir and symlinks it. Needs root.
-2. **Derive `DOORBELL_SOC_TAG` from the HTP skel version.** `libQnnHtpV75Skel.so` → `qcs8275`,
-   `libQnnHtpV73Skel.so` → `qcs9075`. This is why the container selects the context binary by skel version,
-   not device‑tree (see [docs/01](01-ai-pipeline-insightface-aihub-iq9.md)).
+2. **Pin `DOORBELL_SOC_TAG=qcs9075`** so the app loads the IQ‑9075 (HTP v73) context binary. `start.sh`
+   confirms the board's HTP skel is `libQnnHtpV73Skel.so` and warns if it isn't — a guard against running this
+   IQ‑9075 image on the wrong hardware (see [docs/01](01-ai-pipeline-insightface-aihub-iq9.md)).
 3. **Prepare `/var/doorbell`** (world‑writable `thumbs/`) so the dropped UID can write the SQLite + thumbnails
    the dashboard reads.
 4. **Drop to the Weston UID via `gosu`** so Weston's UID‑based XWayland auth lets the OpenCV window draw on
@@ -188,7 +188,7 @@ docker compose -f apps/doorbell-web/docker-compose.yml up -d
 
 # the smoke test that matters — did it reach the HTP, or fall back to CPU?
 docker logs $(docker ps -q -f name=doorbell) 2>&1 | grep -E "NPU|HTP|DSP|CPU"
-# want: "[NPU] in-process HTP engine ready" and "SoC=qcs8275" (or qcs9075)
+# want: "[NPU] in-process HTP engine ready" and "SoC=qcs9075"
 # bad:  "status=0x72" / "falls back to CPU"  → version mismatch; recheck the wheel/.bin/firmware triad
 ```
 

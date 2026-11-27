@@ -148,17 +148,17 @@ time the device writes a **new OSTree deployment and reboots into it**, bringing
 
 ---
 
-## Part 3 — Per‑board targeting (don't let "last wins" bite you)
+## Part 3 — Targeting specific devices (staged rollouts)
 
-Two boards (IQ‑9075 and the IQ‑8275 parity board) on the **same tag** both become eligible for the newest
-Target on that tag. The app image is multi‑arch‑safe and the context binary is auto‑selected at runtime
-(docs/01), so the *same app Target* is fine for both. But a **full OS** Target is board‑specific — an IQ‑9075
-OSTree commit must never reach an IQ‑8275. Two ways to keep them apart:
+Every IQ‑9075 enrolled on a tag becomes eligible for the newest Target on that tag — all identical hardware,
+so one Target is correct for the whole fleet. You still usually don't want *every* device to jump at once. Two
+knobs:
 
-- **Per‑board rollouts by UUID** — upload one Target per board's hardware, then `create-rollout --uuids` only
-  the matching device(s). Explicit, and what this tutorial defaults to.
-- **Per‑board tags** — enroll each board on a distinct tag (`main-9075`, `main-8275`) and upload OS Targets
-  under the matching tag. Cleaner at fleet scale.
+- **Canary by UUID** — `create-rollout --uuids <uuid>` to one board first, verify it (`updates tail`,
+  the dashboard, the NPU smoke test), then a second rollout to the rest. This is the safe default — roll out
+  to `front-door` before the whole building.
+- **Rings by tag** — enroll a few boards on a `canary` tag and the rest on `main`; upload to `canary` first,
+  promote to `main` once it's proven. Cleaner at fleet scale.
 
 Either way, the server pins each app image by digest, so a rollout can never substitute an image you didn't
 stage.

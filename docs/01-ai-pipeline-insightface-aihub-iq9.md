@@ -1,18 +1,18 @@
 # 01 · AI pipeline: InsightFace → AI Hub → the NPU
 
 > **Goal:** turn two off‑the‑shelf InsightFace models into **HTP context binaries** that run on the
-> Dragonwing NPU — one pair per board — reproducibly, from a laptop, using Qualcomm AI Hub.
+> **IQ‑9075** Dragonwing NPU — reproducibly, from a laptop, using Qualcomm AI Hub.
 >
-> **What you end up with:** four committed `.bin` files (≈10 MB total) that the app loads directly:
+> **What you end up with:** two committed `.bin` files (≈5 MB total) that the app loads directly:
 >
 > ```
-> det_500m_qcs8275.bin   w600k_mbf_qcs8275.bin    # IQ-8275, HTP v75
 > det_500m_qcs9075.bin   w600k_mbf_qcs9075.bin    # IQ-9075, HTP v73
 > ```
 >
-> **Source of truth:** the scripts in [`munoz0raul/dorbell`](https://github.com/munoz0raul/dorbell) —
-> `aihub_compile.py` (v75) and `aihub_compile_qcs9075.py` (v73). This doc explains *why* each step is shaped
-> the way it is, so you can retarget it to a new model or a new board.
+> **Source of truth:** the script `aihub_compile_qcs9075.py` in
+> [`munoz0raul/dorbell`](https://github.com/munoz0raul/dorbell). This doc explains *why* each step is shaped
+> the way it is, so you can retarget it to a new model. (This tutorial targets the **IQ‑9075 only**; the
+> upstream repo also carries an IQ‑8275/v75 variant, which we don't use here.)
 
 ## The two models
 
@@ -44,11 +44,12 @@ device can't turn a DLC into a context binary itself — we do that compile step
 commit the result.
 
 > **The hard constraint: a context binary is pinned to one HTP version *and* one QAIRT version.** A `.bin`
-> built for HTP v75 will not load on HTP v73, and a `.bin` built at QAIRT 2.50 will be rejected by a 2.46
-> runtime (and vice‑versa). This is why there are two pairs (one per board) and why [docs/02](02-app-container.md)
-> pins `qai-appbuilder` to the exact version the `.bin` files were built at. A mismatch doesn't crash — the
-> HTP session silently falls back to CPU (`openSessionForPriority ... status=0x72`), which is the single most
-> common "why is it slow" bug on this platform.
+> built for HTP v73 (IQ‑9075) will not load on any other HTP version, and a `.bin` built at QAIRT 2.50 will be
+> rejected by a 2.46 runtime (and vice‑versa). This is why the pair is built specifically for the IQ‑9075 and
+> why [docs/02](02-app-container.md) pins `qai-appbuilder` to the exact version the `.bin` files were built
+> at. A mismatch doesn't crash — the HTP session silently falls back to CPU
+> (`openSessionForPriority ... status=0x72`), which is the single most common "why is it slow" bug on this
+> platform.
 
 ## The four‑step compile, and the two traps
 
@@ -131,7 +132,7 @@ loads directly (the `.onnx` wrapper is only for the ONNX Runtime QNN EP, which w
 ```python
 job = hub.submit_compile_job(
     model=det_q.get_target_model(),
-    device=hub.Device("Dragonwing IQ-9075 EVK"),           # or "Arduino VENTUNO Q" for v75
+    device=hub.Device("Dragonwing IQ-9075 EVK"),           # IQ-9075, HTP v73
     input_specs={"input.1": ((1, 3, 320, 320), "float32")},
     options="--target_runtime precompiled_qnn_onnx",
     name="insightface-det-qcs9075")
@@ -140,32 +141,25 @@ job.wait()
 ```
 
 > The bare DLC‑link path (`submit_link_job`) *also* yields a `.bin`, but it fails for the recognizer
-> ("exit code 15"). `precompiled_qnn_onnx` succeeds for **both** models on **both** boards, so use it
-> uniformly and just extract `model.bin` from each zip.
+> ("exit code 15"). `precompiled_qnn_onnx` succeeds for **both** models, so use it uniformly and just extract
+> `model.bin` from each zip.
 
-### Which device string = which board
-
-The only line that differs between the two boards is the AI Hub device (and the output filename):
+### The device string for the IQ‑9075
 
 | Board | SoC | HTP | `hub.Device(...)` | Output `.bin` names |
 |---|---|---|---|---|
-| IQ‑8275 | QCS8275 | **v75** | `"Arduino VENTUNO Q"` | `*_qcs8275.bin` |
 | IQ‑9075 | QCS9075 | **v73** | `"Dragonwing IQ-9075 EVK"` | `*_qcs9075.bin` |
 
-Run both scripts; you get all four `.bin` files. Run `python3 aihub_compile.py` for v75 and
-`python3 aihub_compile_qcs9075.py` for v73.
+Run `python3 aihub_compile_qcs9075.py`; you get both `.bin` files.
 
-## How the app picks the right pair at runtime
+## How the app loads the binaries at runtime
 
-The four `.bin` files live at `~/qnn_context/` on the device (baked into the image in [docs/02](02-app-container.md)).
-`doorbell.py` chooses the pair at startup with `_detect_soc()`:
-
-1. If `DOORBELL_SOC_TAG` is set (the container sets it — see below), use it.
-2. Otherwise read `/sys/firmware/devicetree/base/model`; `"9075"/"sa8775"/"lemans"` → `qcs9075`, else `qcs8275`.
-3. Fall back to `qcs8275` on any read error.
+The two `.bin` files live at `~/qnn_context/` on the device (baked into the image in [docs/02](02-app-container.md)).
+This is an IQ‑9075‑only build, so the app runs with `DOORBELL_SOC_TAG=qcs9075` (the container sets it — see
+below) and loads the `qcs9075` pair:
 
 ```python
-DET_CTX_PATH = os.path.join(CTX_DIR, f"det_500m_{_SOC_TAG}.bin")
+DET_CTX_PATH = os.path.join(CTX_DIR, f"det_500m_{_SOC_TAG}.bin")   # _SOC_TAG = "qcs9075"
 REC_CTX_PATH = os.path.join(CTX_DIR, f"w600k_mbf_{_SOC_TAG}.bin")
 ```
 
@@ -179,13 +173,15 @@ PerfProfile.SetPerfProfileGlobal(PerfProfile.BURST)
 outs = det.Inference([preprocessed_nchw_float32])                  # ~2 ms on the HTP
 ```
 
-In the container, the SoC tag is derived from the **HTP skel version** the host exposes, not the device‑tree —
-because inside Docker the device‑tree read isn't always meaningful. [docs/02](02-app-container.md) covers how
-`start.sh` reads the skel version (`v75`→`qcs8275`, `v73`→`qcs9075`) and exports `DOORBELL_SOC_TAG`.
+In the container, `start.sh` pins `DOORBELL_SOC_TAG=qcs9075` and warns if the board's HTP skel isn't v73 —
+a guard against running this IQ‑9075 image on the wrong hardware. [docs/02](02-app-container.md) covers the
+`start.sh` setup in full.
 
-## Measured payoff (QCS8275)
+## Measured payoff
 
-| Model | CPU (onnxruntime) | NPU (HTP v75, in‑process) |
+Representative per‑frame cost for the `buffalo_sc` pack on the Dragonwing HTP, CPU fallback vs the NPU:
+
+| Model | CPU (onnxruntime) | NPU (HTP, in‑process) |
 |---|---|---|
 | Detection | ~47 ms | **~2 ms** |
 | Recognition | ~91 ms | **~1.3 ms** |

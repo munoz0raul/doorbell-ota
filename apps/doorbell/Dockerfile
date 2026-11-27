@@ -2,9 +2,9 @@
 #
 # Build context: this apps/doorbell/ directory. The app source (doorbell.py,
 # qnn_context/, requirements.txt) is CLONED from the public dorbell repo at build
-# time so this repo stays thin and always tracks the demo. Both board context
-# binaries (qcs8275 → IQ-8275/VENTUNO Q, qcs9075 → IQ-9075) are baked in; start.sh
-# picks the right one at runtime via DOORBELL_SOC_TAG.
+# time so this repo stays thin and always tracks the demo. This is an IQ-9075-only
+# product: the HTP v73 (qcs9075) context binary is what runs; start.sh pins
+# DOORBELL_SOC_TAG=qcs9075.
 #
 # Two hard constraints inherited from the upstream container (full rationale in
 # dorbell's container/Dockerfile and in docs/02 here):
@@ -14,9 +14,9 @@
 #                        match the board DSP firmware's QAIRT (2.50) or the HTP
 #                        session is rejected (status=0x72) and falls back to CPU.
 #
-# The CPU InsightFace buffalo_sc ONNX models are NOT baked in (too large,
-# board-specific, and IQ-9075 has no internet to auto-download). Pre-stage once
-# per board and mount via the compose volume. NPU inference does not need them.
+# The CPU InsightFace buffalo_sc ONNX models are NOT baked in (too large, and
+# IQ-9075 has no internet to auto-download). Pre-stage once and mount via the
+# compose volume. NPU inference does not need them.
 
 FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
@@ -50,7 +50,8 @@ RUN pip install --no-cache-dir "$QAI_APPBUILDER_WHEEL"
 
 WORKDIR /app
 
-# Bake in the app + BOTH boards' context binaries (~5 MB total).
+# Bake in the app + the IQ-9075 (v73/qcs9075) context binaries. qnn_context/ is
+# copied wholesale from upstream; only the qcs9075 pair is loaded at runtime.
 RUN cp /tmp/dorbell/doorbell.py /app/ && \
     cp -r /tmp/dorbell/qnn_context /app/ && \
     rm -rf /tmp/dorbell

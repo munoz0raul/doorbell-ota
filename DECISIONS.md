@@ -36,9 +36,10 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
    `doorbell.py` blind — the hook is specified and the dashboard runs standalone against seeded data so you
    can see it before wiring it in.
 
-6. **IQ‑9075 is the canonical production board**, IQ‑8275 is kept at parity. Both context binaries are
-   baked into the app image; the right one is picked at runtime from the HTP skel version (v73→9075,
-   v75→8275), exactly as the demo already does.
+6. **IQ‑9075 is the only target board for this tutorial.** The app image bakes in the IQ‑9075 (v73 /
+   `qcs9075`) NPU context binaries and pins `DOORBELL_SOC_TAG=qcs9075`; `start.sh` confirms the board's
+   HTP skel is v73 and warns otherwise. (The upstream demo supports other Dragonwing boards too; this
+   repo is scoped to the IQ‑9075 to keep every doc and artifact unambiguous.)
 
 7. **Door hardware is a stubbed, specified hook** ([docs/07](docs/07-door-hardware.md)) — you said you'd
    do it later. The "unlock" decision is surfaced as an event the relay driver will later consume.
@@ -49,7 +50,7 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
    If you intend the production device to run Foundries **LmP** instead, docs 03–05 change substantially
    (LmP has its own build/signing model). Confirm QLI is the target.
 
-2. **Where does the update‑server live in production?** The workshop ran it on a VENTUNO Q board on the
+2. **Where does the update‑server live in production?** The workshop ran it on a spare board on the
    demo Wi‑Fi. For a product you'll want it on a stable host with DNS + TLS. I wrote
    [docs/04](docs/04-update-server-hosting-and-keys.md) for a **generic Linux host via Docker Compose**
    (works on a VPS, your build server, or on‑prem). Tell me the real host and I'll pin the DNS/TLS/firewall

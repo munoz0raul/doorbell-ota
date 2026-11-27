@@ -43,8 +43,7 @@ be, but on **your** infrastructure:
   [docs/04](04-update-server-hosting-and-keys.md).
 
 ### 4. The device in the field
-A Dragonwing board (IQ‑9075 primary, IQ‑8275 at parity) running QLI with the SOTA client
-(`aktualizr-lite`). It:
+A Dragonwing **IQ‑9075** board running QLI with the SOTA client (`aktualizr-lite`). It:
 
 - was **enrolled once** (`fio-device-register`) and now holds a unique client cert;
 - **polls** the gateway every few seconds for a Target matching its **tag** and hardware;
@@ -84,8 +83,8 @@ change. Instead the app is a container, delivered as a compose app, updated in i
 Qualcomm hardware is that reaching the **HTP NPU** from inside a container needs specific host plumbing —
 the FastRPC libraries, the DSP shell directory, the DMA‑heap device nodes, and a QNN build whose version
 matches the board firmware. [docs/02](02-app-container.md) covers exactly how the `doorbell` image does this
-(it's the hardest‑won part of the whole demo), and why the context binaries are **per‑HTP‑version** and baked
-in for both boards.
+(it's the hardest‑won part of the whole demo), and why the context binaries are **pinned to the IQ‑9075's HTP
+v73** and baked into the image.
 
 ## Three kinds of state, three lifetimes
 

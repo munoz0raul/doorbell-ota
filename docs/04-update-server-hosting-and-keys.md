@@ -131,8 +131,8 @@ It prints a **user code**. Approve it once:
 - **CLI** from your workstation (Part 4): `fiocli devices approve <user-code>`
 
 The **`--tag`** decides which Targets this device is eligible for — docs/05 uploads Targets under a tag
-(`main`), and a device only pulls Targets matching its tag. Enroll the IQ‑8275 parity board the same way with,
-say, `--name front-door-8275 --tag main`.
+(`main`), and a device only pulls Targets matching its tag. Enroll each additional IQ‑9075 the same way with
+its own `--name`.
 
 ---
 
