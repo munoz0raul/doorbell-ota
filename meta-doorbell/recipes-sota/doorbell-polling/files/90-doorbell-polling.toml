@@ -1,0 +1,5 @@
+# aktualizr-lite override: check the update-server every 5 seconds.
+# Lives at /etc/sota/conf.d/ and layers on top of the base sota.toml. The "90-"
+# prefix sorts it late so it wins. Raise polling_sec for production fleets.
+[uptane]
+polling_sec = 5

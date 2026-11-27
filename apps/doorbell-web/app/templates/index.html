@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Doorbell · {{ device }}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔔</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <h1>Doorbell</h1>
+        <p class="device" id="device">{{ device }}</p>
+      </div>
+    </div>
+    <div class="status" id="status" data-state="live">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="status-label" id="status-label">connecting…</span>
+    </div>
+  </header>
+
+  <section class="stats" id="stats" aria-label="Summary">
+    <div class="stat">
+      <span class="stat-value" id="stat-enrolled">—</span>
+      <span class="stat-label">enrolled</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value" id="stat-seen">—</span>
+      <span class="stat-label">seen today</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value" id="stat-unlocks">—</span>
+      <span class="stat-label">unlocks today</span>
+    </div>
+    <div class="stat stat-wide">
+      <span class="stat-value" id="stat-last">—</span>
+      <span class="stat-label">last event</span>
+    </div>
+  </section>
+
+  <main class="grid">
+    <section class="panel" aria-labelledby="people-h">
+      <div class="panel-head">
+        <h2 id="people-h">Enrolled</h2>
+        <span class="count" id="people-count"></span>
+      </div>
+      <div class="roster" id="roster">
+        <div class="skeleton-row"></div><div class="skeleton-row"></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="log-h">
+      <div class="panel-head">
+        <h2 id="log-h">Activity</h2>
+        <span class="count" id="log-count"></span>
+      </div>
+      <ol class="log" id="log">
+        <li class="skeleton-row"></li><li class="skeleton-row"></li><li class="skeleton-row"></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="foot-src">reading on-device state</span>
+    <span class="sep">·</span>
+    <span id="foot-refresh">refreshes every 3s</span>
+  </footer>
+
+  <noscript>
+    <p style="padding:1rem;color:#9ca3af">This dashboard needs JavaScript to show live data.
+    The raw snapshot is at <a href="/api/state" style="color:#818cf8">/api/state</a>.</p>
+  </noscript>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

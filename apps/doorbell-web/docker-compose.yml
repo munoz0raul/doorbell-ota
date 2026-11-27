@@ -1,0 +1,18 @@
+services:
+  doorbell-web:
+    image: demo-server.local/doorbell-web:latest
+    restart: unless-stopped
+    # Bind only the dashboard port. Not host-network: the dashboard needs no
+    # device access, just the shared state dir, so keep its surface minimal.
+    ports:
+      - "8070:8070"
+    environment:
+      DOORBELL_STATE_DIR: /var/doorbell
+      DOORBELL_WEB_PORT: "8070"
+      # Shown in the header; defaults to the container hostname if unset. The
+      # staging/rollout step can inject the real device name.
+      # DOORBELL_DEVICE_NAME: "front-door"
+    volumes:
+      # Read the same product state the doorbell app writes. Read-only mount is
+      # enough for the dashboard and keeps it from ever touching the app's DB.
+      - /var/doorbell:/var/doorbell:ro

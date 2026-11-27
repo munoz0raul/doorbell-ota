@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SECRETS — never commit. The whole key ceremony (TUF, PKI, device creds) is
+# generated locally and stays out of git. If you add a path here, add it BEFORE
+# you generate anything into it.
+# ─────────────────────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*_key
+*_key.*
+id_rsa*
+id_ed25519*
+secrets/
+**/secrets/
+
+# Foundries update-server state: TUF metadata, PKI root of trust, device DB,
+# admin tokens. This directory IS the trust anchor — losing it or leaking it
+# compromises every device. It is created by `fioserver ... devserver-init`.
+update-server/datadir/
+datadir/
+*.sota.toml
+sota.toml
+fiocli.yaml
+.config/fiocli.yaml
+
+# Device provisioning blobs / client certs produced by fio-device-register
+provision/
+*.tar.zst
+client.pem
+pkey.pem
+root.crt
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Build + model artifacts (large / regenerated)
+# ─────────────────────────────────────────────────────────────────────────────
+build/
+images/
+*.oci.tar
+*.img
+*.img.xz
+*.qcomflash.tar.gz
+targets/
+sstate-cache/
+downloads/
+
+# Models — the NPU context binaries are pulled from the dorbell repo at image
+# build time; the CPU ONNX models are board-local and never committed.
+*.onnx
+*.dlc
+*.bin
+!**/qnn_context/.gitkeep
+
+# On-device webserver runtime DB (detection log / roster live on the device)
+*.sqlite
+*.sqlite3
+*.db
+events.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,42 @@
+# Self-hosted Foundries update-server.
+#
+#   1) one-time key ceremony:   ./devserver-init.sh            (wraps `run --rm`)
+#   2) run it:                  docker compose up -d
+#
+# Two listeners (see docs/04):
+#   :8080  web UI + REST API (/v1)         — you log in here, upload Targets, roll out
+#   :8443  device gateway (mutual-TLS)     — devices talk ONLY here, with a minted cert
+#
+# DNSNAME / SERVER_IP are baked into the TLS cert at init time and into every
+# device's sota.toml at enrollment. Set them ONCE, before enrolling anything, and
+# never change them without re-initializing. Keep them in .env (gitignored) — the
+# committed value is the sentinel `demo-server.local`, never a real host.
+
+services:
+  fioserver:
+    build:
+      context: .
+      args:
+        # Pin to a release for reproducibility; `main` tracks upstream.
+        UPDATE_SERVER_REF: ${UPDATE_SERVER_REF:-main}
+    image: doorbell-ota/fioserver:local
+    restart: unless-stopped
+    command: >
+      serve
+      --uiaddr=0.0.0.0:8080
+      --gatewayaddr=0.0.0.0:8443
+    ports:
+      - "8080:8080"      # web UI + API — keep on the LAN / behind your reverse proxy
+      - "8443:8443"      # device gateway (mTLS) — devices connect here
+    volumes:
+      # The datadir: TUF metadata, the mTLS PKI root, users. Back this up.
+      - datadir:/var/local/datadir
+    environment:
+      # Only read by devserver-init.sh (below); harmless to the serve process.
+      DNSNAME: ${DNSNAME:-demo-server.local}
+      SERVER_IP: ${SERVER_IP:-}
+
+volumes:
+  datadir:
+    # A named volume keeps the crown jewels off the repo tree. To relocate it to a
+    # backed-up disk, replace with a bind mount:  driver_opts/device: /srv/fio/datadir

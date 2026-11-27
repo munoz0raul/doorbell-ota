@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siemens/kas/master/kas/schema-kas.json
+#
+# common.yml — shared config for every board, included by the per-board kas files.
+# It brings in the Foundries SOTA (Software Over The Air) base and points the
+# device's aktualizr-lite at YOUR self-hosted update-server.
+#
+# The update-server hostname is a DNS name you control (see docs/04). It is NOT a
+# secret, but it must resolve on the device's network — use a real hostname or an
+# /etc/hosts entry, never an IP baked into git.
+
+header:
+  version: 14
+  includes:
+    - repo: meta-foundries
+      file: ci/include/base.yml
+
+repos:
+  meta-foundries:
+    url: https://github.com/foundriesio/meta-foundries
+    branch: main
+    # Pin a commit for reproducible builds (bump deliberately):
+    commit: f2c3e05fd5d6d7c9c9e210719297e2ac648e2128
+
+local_conf_header:
+  ci: |
+    SOTA_SKIP_CRED_WARN = "1"
+
+  fio: |
+    # Point devices at your self-hosted update-server (docs/04). Devices register
+    # with LMP_FACTORY_TAG and take only Targets carrying it.
+    FIO_DEVICE_API = "http://demo-server.local:8080/v1/devices"
+    FIO_OAUTH_API  = "http://demo-server.local:8080/oauth2"
+    LMP_FACTORY_TAG = "main"
+    IMAGE_INSTALL:append = " sudo"
+
+  hostname: |
+    # Unique hostname <machine>-<SoC serial> so each device is addressable and
+    # rollouts can target it by name prefix (meta-lmp lmp-auto-hostname).
+    IMAGE_INSTALL:append = " lmp-auto-hostname"
+
+  polling: |
+    # Check the update-server for new Targets every 5 s (snappy demos). The
+    # meta-foundries default is 300 s; this override lives in meta-doorbell.
+    IMAGE_INSTALL:append = " doorbell-polling"
+
+  auto-downgrade: |
+    # Allow a rollout to move a device to an OLDER Target (handy when demoing a
+    # rollback). aktualizr-lite otherwise only installs higher versions.
+    PACKAGECONFIG:append:pn-aktualizr-lite = " auto-downgrade"
+
+  docker: |
+    # The app ships as containers, so the OS needs a container runtime + compose.
+    IMAGE_INSTALL:append = " docker-ce docker-compose"
+
+  cmdline: |
+    # Reboot after a crash instead of waiting in the firmware's USB crash-dump
+    # mode (which looks like a hang in the field).
+    KERNEL_CMDLINE_EXTRA:append = " qcom_scm.download_mode=0"

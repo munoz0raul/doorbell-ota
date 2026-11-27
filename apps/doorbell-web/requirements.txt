@@ -1,0 +1,2 @@
+# doorbell-web dashboard — minimal, pure-Python deps (arm64 wheels all exist).
+Flask==3.0.3

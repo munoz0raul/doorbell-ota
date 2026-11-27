@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siemens/kas/master/kas/schema-kas.json
+#
+# IQ-9075 EVK (QCS9075, HTP v73) — the canonical board for this tutorial.
+# Builds a SOTA-enabled QLI image: aktualizr-lite + docker, pointed at your
+# self-hosted update-server (via common.yml). The doorbell + doorbell-web apps
+# are NOT in this image — they ship as OTA compose apps (docs/02, docs/05).
+#
+# Build:  ./build-os.sh --kasfile kas/iq-9075-evk.yml
+
+header:
+  version: 14
+  includes:
+    # Machine + distro come from meta-qcom's CI configs.
+    - repo: meta-qcom
+      file: ci/iq-9075-evk.yml
+    - repo: meta-qcom
+      file: ci/qcom-distro-sota.yml     # enables the SOTA client (aktualizr-lite)
+    - repo: meta-qcom
+      file: ci/base.lock.yml
+    - common.yml
+
+target: iq-9075-evk-demo-image
+
+repos:
+  # This repo's local OS-side layer (polling override, static gids).
+  doorbell-ota:
+    layers:
+      meta-doorbell:
+
+  meta-qcom:
+    url: https://github.com/qualcomm-linux/meta-qcom
+    branch: wrynose          # QLI 2.x LTS; locks/qli-2.1.lock.yml pins the exact commit
+    # Branch/commit pinned by locks/qli-2.1.lock.yml (build-os.sh --lock).
+
+  # IQ-9075 needs no Arduino layers; the lock pins the repo, so disable its layers.
+  meta-qcom-arduino:
+    url: https://github.com/qualcomm-linux/meta-qcom-arduino
+    branch: wrynose
+    layers:
+      .: disabled
+
+  meta-ai:
+    # meta-qcom's distro pulls meta-ai (onnxruntime/tflite); the doorbell app
+    # carries its own runtime in its container, so the OS needs none of it.
+    layers:
+      .: disabled
+
+local_conf_header:
+  bbmask-arduino: |
+    # meta-doorbell carries no Arduino kernel bbappend; nothing to mask here.
+    # (Kept as a placeholder if you later vendor Arduino-targeted recipes.)
+
+  static-gids: |
+    # Fixed GIDs for wayland (weston) and render so the container's UID-drop in
+    # apps/doorbell/start.sh lines up across clean rebuilds.
+    USERADDEXTENSION = "useradd-staticids"
+    USERADD_GID_TABLES = "files/demo-group"

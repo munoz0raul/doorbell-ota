@@ -1,0 +1,4 @@
+# Placeholder. The NPU context binaries (model.bin per HTP version) are NOT
+# committed — they are cloned into the image from munoz0raul/dorbell at build
+# time (see apps/doorbell/Dockerfile) and .gitignore blocks *.bin. This keeps the
+# directory present for local bind-mount experiments without checking in blobs.
