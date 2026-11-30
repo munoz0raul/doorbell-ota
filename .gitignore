@@ -26,6 +26,13 @@ datadir/
 sota.toml
 fiocli.yaml
 .config/fiocli.yaml
+# The release scripts persist the admin fiocli login context here (fio-login.sh).
+update-server/.config/
+
+# Release scratch: per-release upload dirs assembled by scripts/release-*.sh
+# (hardlinked ostree_repo + bundled app content). Regenerated every release.
+.release/
+.tools/
 
 # Device provisioning blobs / client certs produced by fio-device-register
 provision/

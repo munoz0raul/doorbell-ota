@@ -41,7 +41,7 @@ cat <<EOF
 
 A USER CODE was printed above. Approve it ONCE:
   • Web:  ${SERVER}/  → Devices → approve, or
-  • CLI:  fiocli devices approve <user-code>   (from your workstation; docs/04)
+  • CLI:  scripts/fiocli.sh devices approve <user-code>   (on the update-server box; docs/04)
 
 Then watch the device start pulling:
   journalctl -fu aktualizr-lite

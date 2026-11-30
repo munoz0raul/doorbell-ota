@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # build-os.sh — build the doorbell QLI image with kas-container + bitbake.
 #
-# A thin wrapper over `kas-container` so the same command runs on a laptop, on
-# the build server, and inside the GitHub Actions self-hosted runner. It never
-# hard-codes a host path: the download + sstate caches come from env/flags, so
-# the runner points them at the build server's shared caches and a laptop uses
+# A thin wrapper over `kas-container` so the same command runs on a laptop and on
+# the build/release box. `scripts/release-os.sh` calls it; you can also run it
+# directly. It never hard-codes a host path: the download + sstate caches come
+# from env/flags, so the box points them at its shared caches and a laptop uses
 # ./build/.
 #
 #   ./build-os.sh --kasfile kas/iq-9075-evk.yml

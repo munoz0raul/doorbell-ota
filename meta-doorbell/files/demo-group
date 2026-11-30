@@ -1,5 +1,0 @@
-# Static GID table (USERADD_GID_TABLES). Fixing these GIDs keeps them stable
-# across clean rebuilds so apps/doorbell/start.sh can match a device node's gid
-# to a container group deterministically. Format: group:passwd:GID:members
-wayland:x:340:
-render:x:341:

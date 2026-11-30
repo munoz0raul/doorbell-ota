@@ -19,6 +19,7 @@ services:
       args:
         # Pin to a release for reproducibility; `main` tracks upstream.
         UPDATE_SERVER_REF: ${UPDATE_SERVER_REF:-main}
+        COMPOSEAPP_REF: ${COMPOSEAPP_REF:-main}
     image: doorbell-ota/fioserver:local
     restart: unless-stopped
     command: >
@@ -36,7 +37,23 @@ services:
       DNSNAME: ${DNSNAME:-demo-server.local}
       SERVER_IP: ${SERVER_IP:-}
 
+  # Scratch registry — release-app.sh pushes freshly-built arm64 images here so
+  # composectl can pin them by digest and bundle their content into a Target. It is
+  # a staging buffer ONLY: the device never touches it (app content ships inside the
+  # Target), so it binds to localhost and its storage is disposable. Not started by
+  # `up` by default — release-app.sh brings it up on demand (`up -d registry`).
+  registry:
+    image: registry:2
+    restart: unless-stopped
+    profiles: ["release"]        # excluded from a plain `docker compose up`
+    ports:
+      - "127.0.0.1:5000:5000"    # localhost only — never expose on the LAN
+    volumes:
+      - registry:/var/lib/registry
+
 volumes:
   datadir:
     # A named volume keeps the crown jewels off the repo tree. To relocate it to a
     # backed-up disk, replace with a bind mount:  driver_opts/device: /srv/fio/datadir
+  registry:
+    # Disposable staging content — safe to prune between releases.

@@ -111,7 +111,7 @@ docker compose logs -f fioserver     # watch it come up on :8080 and :8443
 
 Open `http://<DNSNAME>:8080/`, log in `admin:admin`, **change the password**.
 
-Now enroll a board. The QLI image from [docs/03](03-yocto-ci-github-actions.md) ships
+Now enroll a board. The QLI image from [docs/03](03-build-and-release.md) ships
 `fio-device-register` (from meta‑foundries). SSH to the board and run the helper:
 
 ```bash
@@ -128,7 +128,7 @@ override set that cadence).
 It prints a **user code**. Approve it once:
 
 - **Web:** `http://<DNSNAME>:8080/` → Devices → approve, **or**
-- **CLI** from your workstation (Part 4): `fiocli devices approve <user-code>`
+- **CLI** on the box (Part 4): `scripts/fiocli.sh devices approve <user-code>`
 
 The **`--tag`** decides which Targets this device is eligible for — docs/05 uploads Targets under a tag
 (`main`), and a device only pulls Targets matching its tag. Enroll each additional IQ‑9075 the same way with
@@ -136,19 +136,23 @@ its own `--name`.
 
 ---
 
-## Part 4 — `fiocli` from your workstation
+## Part 4 — `fiocli`, on the box, over localhost
 
-`fiocli` (built alongside `fioserver`; the image has it, or `make fiocli` from the upstream repo) is how you
-drive the server from a script. Log in once per server ("context"):
+`fiocli` is how you drive the server from a script. It is **not** on the host PATH — it's built into the
+`fioserver` image (alongside `composectl`; see `update-server/Dockerfile`). Because every release runs **on
+this same box**, `fiocli` talks to the server over `http://localhost:8080` — so no public host or credential
+for it ever lands in git. Two wrappers hide the `docker run` plumbing:
 
 ```bash
-fiocli login localdev http://doorbell-ota.lan:8080     # admin:admin
-fiocli --context=localdev devices list                 # see enrolled + pending
-fiocli --context=localdev devices approve <user-code>  # approve an enrollment
+scripts/fio-login.sh --token <API_TOKEN>    # once: writes the admin context (gitignored)
+scripts/fiocli.sh devices list              # see enrolled + pending
+scripts/fiocli.sh devices approve <user-code>   # approve an enrollment
 ```
 
-The `--context` name lets you hold logins to several servers at once (handy if you run a staging and a prod
-back end). docs/05 uses this same CLI for `fiocli updates upload` and `fiocli updates create-rollout`.
+`fio-login.sh` persists the context under `update-server/.config/satcli.yaml`. The release scripts in
+docs/05 call the same in‑container `fiocli` internally for `updates upload` and `create-rollout`;
+`scripts/fiocli.sh` is the handle for everything they don't wrap. (Mint the API token in the web UI under
+admin → API tokens, or omit `--token` for the interactive device flow.)
 
 ---
 
@@ -159,9 +163,9 @@ back end). docs/05 uses this same CLI for `fiocli updates upload` and `fiocli up
 | `devserver-init` refuses to run | datadir already initialized | It won't clobber keys. To start clean, remove the `datadir` volume (destroys your trust anchor) |
 | Device: `certificate signed by unknown authority` | DNSNAME/IP changed after init, or device can't reach the gateway name | The cert's name must match what the device dials; re‑init + re‑enroll if you changed it |
 | Device enrolls but never pulls | Gateway `:8443` unreachable, or wrong port baked into `sota.toml` | Confirm `:8443` is open from the board; the port must have been set before enrollment |
-| `fiocli` 401 / forbidden | Not logged in, or token lacks scope | `fiocli login …` again; the admin user holds the needed scopes |
+| `fiocli` 401 / forbidden | Not logged in, or token lacks scope | `scripts/fio-login.sh --token <API_TOKEN>` again; the admin user holds the needed scopes |
 | Web UI assets missing/broken | git‑lfs content not pulled when building the image | The Dockerfile runs `git lfs pull`; rebuild with `docker compose build --no-cache fioserver` |
-| Device shows pending forever | User code never approved | Approve via UI or `fiocli devices approve <code>` |
+| Device shows pending forever | User code never approved | Approve via UI or `scripts/fiocli.sh devices approve <code>` |
 
 ## Where to go next
 

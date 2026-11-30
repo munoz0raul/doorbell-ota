@@ -24,12 +24,25 @@ WORKDIR /src
 RUN CGO_ENABLED=1 go build -o /out/fioserver github.com/foundriesio/update-server/cmd/server && \
     CGO_ENABLED=1 go build -o /out/fiocli   github.com/foundriesio/update-server/cmd/cli
 
+# composectl — the same tool the device's aktualizr-lite uses to assemble compose
+# apps into OCI content. release-app.sh runs it (publish + pull) to bundle app
+# content INTO a Target, so the device never pulls from a registry. Built from the
+# pinned composeapp ref for the same auditability reason as the server itself.
+ARG COMPOSEAPP_REPO=https://github.com/foundriesio/composeapp
+ARG COMPOSEAPP_REF=main
+RUN git clone "$COMPOSEAPP_REPO" /composeapp && \
+    git -C /composeapp checkout "$COMPOSEAPP_REF"
+WORKDIR /composeapp
+RUN CGO_ENABLED=0 go build -o /out/composectl ./cmd/composectl
+
 FROM debian:bookworm-slim
+# skopeo backs composectl's registry copies; git-lfs serves the web UI assets.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates git-lfs && \
+      ca-certificates git-lfs skopeo && \
     rm -rf /var/lib/apt/lists/*
-COPY --from=build /out/fioserver /usr/local/bin/fioserver
-COPY --from=build /out/fiocli   /usr/local/bin/fiocli
+COPY --from=build /out/fioserver   /usr/local/bin/fioserver
+COPY --from=build /out/fiocli      /usr/local/bin/fiocli
+COPY --from=build /out/composectl  /usr/local/bin/composectl
 # The datadir is the crown jewels: TUF keys + mTLS PKI root. Persist it on a
 # host volume (compose), back it up, and NEVER commit it. See docs/04.
 VOLUME ["/var/local/datadir"]

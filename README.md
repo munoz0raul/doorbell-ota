@@ -5,9 +5,9 @@
 ### From demo to **product**: a face‑recognition doorbell on Qualcomm® Dragonwing™ that updates itself over the air.
 
 A complete, **step‑by‑step reference** for building a real edge‑AI product — not just the app, but the
-*whole machine around it*: a reproducible **Yocto** OS built by **CI**, a self‑hosted **Foundries.io
-update‑server** with its full key ceremony, the AI app shipped as a **container**, and an **on‑device
-web dashboard** of who's enrolled and who's been seen.
+*whole machine around it*: a reproducible **Yocto** OS **built and released from your own server by a
+script** (no CI), a self‑hosted **Foundries.io update‑server** with its full key ceremony, the AI app
+shipped as a **container**, and an **on‑device web dashboard** of who's enrolled and who's been seen.
 
 </div>
 
@@ -32,45 +32,44 @@ Point a USB webcam at your door. The doorbell runs face detection + recognition 
   detection with a thumbnail and timestamp — so the owner can see *who the door saw*, from their phone,
   on the same network.
 - **Updates ship over the air.** A new model, a new app version, or a whole new OS image reaches the
-  field device the same way: you push to git, CI builds it, the update‑server signs it, the device pulls it.
+  field device the same way: you run one release script on your server, it builds and the update‑server
+  signs it, the device pulls it. (`git push` is just source control — it ships nothing by itself.)
 
 ## The architecture at a glance
 
 ```
-            you ── git push ──▶  GitHub
-                                   │
-            ┌──────────────────────┼───────────────────────────┐
-            │  GitHub Actions      │                            │
-            ▼                      ▼                            ▼
-  ┌───────────────────┐   ┌────────────────────┐    ┌────────────────────┐
-  │ self-hosted runner │   │ arm64 app builder  │    │  (OS layers change) │
-  │ on YOUR build box  │   │  builds containers │    │  → full Yocto build │
-  │  kas-container +   │   │  doorbell +        │    └─────────┬──────────┘
-  │  bitbake  (Yocto)  │   │  doorbell-web      │              │
-  └─────────┬─────────┘   └─────────┬──────────┘              │
-            │  OSTree repo          │  OCI images              │
-            └───────────┬───────────┴──────────────────────────┘
-                        ▼
-            ┌────────────────────────────┐        signs every Target with TUF
-            │  Foundries update-server    │◀──────  (The Update Framework) keys
-            │  (fioserver, self-hosted)   │         mints per-device mTLS creds
-            │  :8080 web/API  :8443 gw    │
-            └──────────────┬─────────────┘
-                           │  OTA  (aktualizr-lite polls, mTLS)
-                           ▼
-            ┌────────────────────────────┐
-            │  Dragonwing IQ-9075 in field│   IQ-9075 EVK (HTP v73)
-            │  QLI + containers:          │   • doorbell  → HTP NPU inference
-            │    doorbell / doorbell-web  │   • doorbell-web → :8070 dashboard
-            └────────────────────────────┘
+         you ── git push ──▶  GitHub   (source control only — ships NOTHING)
+                                 │
+                                 │   git pull, then — on the box, by hand — ONE script:
+                                 ▼
+  ┌──────────────────── your build + release box (one machine) ────────────────────┐
+  │                                                                                 │
+  │   scripts/release-os.sh          scripts/release-app.sh                         │
+  │   kas-container ▶ bitbake         buildx arm64 ▶ composectl                      │
+  │     └ OSTree repo + image           └ doorbell / doorbell-web, pinned by digest  │
+  │              └──────────────┬──────────────┘                                    │
+  │                             ▼                                                    │
+  │              ┌────────────────────────────┐   signs every Target with TUF       │
+  │              │  Foundries update-server    │   (The Update Framework) keys;      │
+  │              │  (fioserver, co-located)    │   mints per-device mTLS creds.      │
+  │              │  :8080 web/API  :8443 gw    │   reached over localhost — no       │
+  │              └──────────────┬─────────────┘   host/IP in git.                    │
+  └─────────────────────────────┼───────────────────────────────────────────────────┘
+                                 │  OTA  (aktualizr-lite polls :8443, mTLS)
+                                 ▼
+                 ┌────────────────────────────┐   IQ-9075 EVK (HTP v73)
+                 │  Dragonwing IQ-9075 in field│   • doorbell  → HTP NPU inference
+                 │  QLI + containers:          │   • doorbell-web → :8070 dashboard
+                 │    doorbell / doorbell-web  │
+                 └────────────────────────────┘
 ```
 
 Three independent update lanes, one delivery path:
 
-| You change… | CI builds… | Device applies… | Reboot? |
+| You change… | You run… | Device applies… | Reboot? |
 |---|---|---|---|
-| the Python app / model | a container image | an **app** update | no |
-| a Yocto layer (`meta-demo`, kernel, BSP) | an **OSTree** image | an **OS** update | yes |
+| the Python app / model | `release-app.sh` → a container image | an **app** update | no |
+| a Yocto layer (`meta-doorbell`, kernel, BSP) | `release-os.sh` → an **OSTree** image | an **OS** update | yes |
 | who's enrolled | nothing — runtime state | n/a (stays on device) | no |
 
 ## Follow the tutorial in order
@@ -82,7 +81,7 @@ Each doc is self‑contained but they build on each other. Newcomers: read **00*
 | 00 | [**Architecture & the product**](docs/00-architecture.md) | A mental model of every box above and how a `git push` becomes a field update. |
 | 01 | [**AI pipeline: InsightFace → AI Hub → IQ9**](docs/01-ai-pipeline-insightface-aihub-iq9.md) | The two NPU context binaries for the IQ‑9075 (v73), reproducibly compiled and quantized. |
 | 02 | [**The app as a container**](docs/02-app-container.md) | `doorbell` + `doorbell-web` images that reach the HTP from inside Docker. |
-| 03 | [**Yocto build in CI (self‑hosted runner)**](docs/03-yocto-ci-github-actions.md) | A GitHub Action that builds your QLI image on your own build server and ships the artifact back. |
+| 03 | [**Build & release on your own server**](docs/03-build-and-release.md) | One box, two commands (`release-os.sh` / `release-app.sh`) — no CI; a release is a deliberate run you make, over localhost. |
 | 04 | [**Update‑server: hosting + the key ceremony**](docs/04-update-server-hosting-and-keys.md) | A running `fioserver` with its TUF root, PKI, and admin — and *you* holding the keys. |
 | 05 | [**Building & rolling out OTA updates**](docs/05-ota-build-and-rollout.md) | A device that pulls a new app version within seconds of your rollout. |
 | 06 | [**On‑device web dashboard**](docs/06-device-webserver.md) | `http://<board>:8070` — enrolled people + a live detection log. |
@@ -98,9 +97,9 @@ doorbell-ota/
 │   ├── doorbell/             the AI app as an OTA compose app (NPU inference)
 │   └── doorbell-web/         the on-device dashboard (:8070)
 ├── update-server/            self-hosted Foundries fioserver: compose, Dockerfile, key ceremony
-├── .github/workflows/        Yocto-on-build-server CI + arm64 app-image CI
 ├── kas/                      board build config (doorbell overlay on QLI)
-├── scripts/                  provisioning + rollout helpers
+├── scripts/                  the release lane: release-os.sh, release-app.sh,
+│                             fio-login.sh, fiocli.sh, lib-release.sh (+ provisioning helpers)
 └── DECISIONS.md              assumptions made while building this, and open questions
 ```
 
@@ -112,7 +111,8 @@ This tutorial distills work that is already proven end‑to‑end:
   [`munoz0raul/dorbell`](https://github.com/munoz0raul/dorbell) and is consolidated here in docs 01–02.
 - The **self‑hosted Foundries OTA pattern** (update‑server, poll/build, aktualizr‑lite, staged
   rollouts) was validated in [`munoz0raul/electronica-voice-workshop`](https://github.com/munoz0raul/electronica-voice-workshop)
-  and is re‑applied here to the doorbell, with CI moved onto a real build server.
+  and is re‑applied here to the doorbell, with build + release consolidated onto one server you own and
+  driven by a script instead of CI.
 
 See [DECISIONS.md](DECISIONS.md) for the choices made while assembling this and the questions still open.
 

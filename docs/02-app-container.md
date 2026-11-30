@@ -75,7 +75,7 @@ RUN cp /tmp/dorbell/doorbell.py /app/ && cp -r /tmp/dorbell/qnn_context /app/
 
 The doorbell app lives in its own public repo; this repo stays thin and always tracks the demo. **CI passes
 the resolved commit SHA as `DORBELL_REF`**, so a given Target is byte‑for‑byte reproducible (see
-[docs/03](03-yocto-ci-github-actions.md)). The IQ‑9075 (v73/`qcs9075`) context binaries (`qnn_context/`) are
+[docs/03](03-build-and-release.md)). The IQ‑9075 (v73/`qcs9075`) context binaries (`qnn_context/`) are
 copied in — ~5 MB — and `start.sh` pins the app to that pair at runtime.
 
 ### The one addition this repo makes: `doorbell_sink.py`
@@ -171,9 +171,10 @@ docker buildx build --platform linux/arm64 \
   apps/doorbell-web
 ```
 
-The OCI (Open Container Initiative) tarballs are what the staging step turns into OTA Targets in
-[docs/05](05-ota-build-and-rollout.md). In CI this runs on the self‑hosted arm64 builder
-([docs/03](03-yocto-ci-github-actions.md)).
+The OCI (Open Container Initiative) tarballs are the image format OTA Targets are built from in
+[docs/05](05-ota-build-and-rollout.md). You don't normally run this by hand — `scripts/release-app.sh`
+does the arm64 `buildx` + bundle for you ([docs/03](03-build-and-release.md)); the commands above are the
+underlying steps, useful for a local smoke test.
 
 ## Verify on a board (before involving OTA)
 
@@ -197,6 +198,6 @@ that's the first thing to check, every time.
 
 ## Next
 
-- Get the OS these containers run on built by CI → [docs/03 · Yocto build in CI](03-yocto-ci-github-actions.md)
+- Get the OS these containers run on built & released from your box → [docs/03 · Build & release](03-build-and-release.md)
 - Ship these images over the air → [docs/05 · Building & rolling out OTA updates](05-ota-build-and-rollout.md)
 - The dashboard image in detail → [docs/06 · On‑device web dashboard](06-device-webserver.md)

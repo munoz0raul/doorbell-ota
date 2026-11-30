@@ -1,7 +1,7 @@
 services:
   doorbell:
-    # Staged without a registry by stage-app.py; the update-server pins the
-    # digest into the Target. `demo-server.local` is a sentinel, not a real host.
+    # Bundled into a Target by scripts/release-app.sh (composectl pins the image
+    # digest into the Target). `demo-server.local` is a sentinel, not a real host.
     image: demo-server.local/doorbell:latest
     restart: unless-stopped
     # Host network for parity with the other demo apps. The app itself binds no

@@ -70,8 +70,10 @@ local_conf_header:
     # meta-doorbell carries no Arduino kernel bbappend; nothing to mask here.
     # (Kept as a placeholder if you later vendor Arduino-targeted recipes.)
 
-  static-gids: |
-    # Fixed GIDs for wayland (weston) and render so the container's UID-drop in
-    # apps/doorbell/start.sh lines up across clean rebuilds.
-    USERADDEXTENSION = "useradd-staticids"
-    USERADD_GID_TABLES = "files/demo-group"
+  # NOTE: no static-GID pinning. An earlier attempt set
+  # USERADDEXTENSION = "useradd-staticids" + USERADD_GID_TABLES = "files/demo-group"
+  # to fix wayland=340/render=341, but pinning wayland to 340 collided with the
+  # dmaheap group (systemd-sysusers assigns it 340 dynamically), making
+  # weston-init's prein scriptlet fatal in do_rootfs. The pinning is unnecessary:
+  # apps/doorbell/start.sh already matches each device node's gid at RUNTIME
+  # (stat -c %g, then groupadd/usermod), so the host GIDs need not be stable.

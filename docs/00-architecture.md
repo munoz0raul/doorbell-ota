@@ -13,23 +13,27 @@ The *application* (detect faces, recognize enrolled people, decide unlock/deny, 
 QR code) is already built and documented in [`munoz0raul/dorbell`](https://github.com/munoz0raul/dorbell).
 This repo is about the **product machine around it**:
 
-1. a **reproducible OS** (Qualcomm Linux / Yocto) built by **CI**, not by hand;
+1. a **reproducible OS** (Qualcomm Linux / Yocto) built and released by **a script you run on your own
+   server**, not by hand;
 2. a **container** carrying the app + the NPU runtime, so the app updates independently of the OS;
 3. an **on‑device web dashboard** so the owner can see who's enrolled and who's been seen;
 4. a **self‑hosted OTA back end** (Foundries update‑server) that signs updates and that *you* hold the keys to.
 
 ## The four actors
 
-### 1. Your workstation + GitHub (the source of truth)
-Everything starts from `git push`. You never hand‑build or hand‑copy to the device. The repo holds the app
-source, the compose definitions, the Yocto layer (`meta-demo` + kas config), and the CI workflows.
+### 1. Your workstation + GitHub (source control)
+You edit and `git push` — but a push ships **nothing**. The repo holds the app source, the compose
+definitions, the Yocto layer (`meta-doorbell` + kas config), and the release scripts. There is **no CI**:
+`git push` is history and backup, nothing more. A release is a separate, deliberate act (actor 2).
 
-### 2. The build server (your Yocto factory)
-A Linux box with the heavy caches (`sstate`, `downloads`) and the `meta-qcom` checkout. A **self‑hosted
-GitHub Actions runner** lives here. When OS layers change, GitHub dispatches the job to this runner, it runs
-`kas-container` / `bitbake`, and the resulting **OSTree repo + flashable image** is the artifact. App‑only
-changes don't need it — they build as arm64 containers (on the runner or any arm64 builder). See
-[docs/03](03-yocto-ci-github-actions.md).
+### 2. The build + release box (one box does everything)
+A single Linux box with the heavy caches (`sstate`, `downloads`) and the `meta-qcom` checkout. It is **also**
+where the update‑server runs — so a release is just a script you run **here**, by hand, when you decide to
+ship: `scripts/release-os.sh` runs `kas-container` / `bitbake` to produce the **OSTree repo + flashable
+image**; `scripts/release-app.sh` builds the arm64 **containers**. Each then signs a Target on the
+co‑located server over `localhost` (so no host/IP for it ever lives in git). **The manual run is the safety
+boundary** — nothing reaches a device until a human runs a release script. See
+[docs/03](03-build-and-release.md).
 
 ### 3. The update‑server (your Foundries, self‑hosted)
 A single Go binary, `fioserver`, run under Docker Compose. It is the thing a hosted FoundriesFactory would
@@ -51,22 +55,25 @@ A Dragonwing **IQ‑9075** board running QLI with the SOTA client (`aktualizr-li
 - runs two containers: **`doorbell`** (inference on the HTP NPU) and **`doorbell-web`** (the `:8070`
   dashboard).
 
-## A `git push`, traced end to end
+## An update, traced end to end
 
 ```
- you: edit the model / app / a layer, then `git push`
+ you: edit the model / app / a layer, then `git push`   (source control — ships NOTHING)
    │
-   ├─▶ GitHub Actions decides what changed:
-   │     • app or model only ───────────▶ build container image(s)            (lane A)
-   │     • meta-demo / kernel / BSP ─────▶ dispatch Yocto build to build box  (lane B)
+   │   …later, on the box, when YOU decide to release:  git pull, then run ONE script:
    │
-   ├─▶ artifacts land where the update-server can read them
-   │     • OCI image tarballs (apps)   • OSTree commit (OS)
+   ├─▶ app or model changed ─▶ scripts/release-app.sh
+   │     • buildx arm64 containers ▶ composectl bundles them, pinned by digest
+   │     • reuses (carries forward) the OSTree commit the fleet already runs
    │
-   ├─▶ stage a Target:  an OSTree ref + the pinned compose apps, bundled and
-   │     signed with your TUF keys, uploaded to the update-server, version N+1
+   ├─▶ a Yocto layer changed ─▶ scripts/release-os.sh
+   │     • kas-container ▶ bitbake ▶ new OSTree commit + flashable image
+   │     • reuses (carries forward) the apps the fleet already runs
    │
-   ├─▶ create a rollout:  point Target N+1 at a device group (or a single UUID)
+   ├─▶ the script calls `fiocli updates upload`:  OSTree ref + pinned compose apps,
+   │     bundled and signed with your TUF keys on the co-located server, version N+1
+   │
+   ├─▶ create a rollout (--rollout, or scripts/fiocli.sh):  point Target N+1 at a group
    │
    └─▶ device checks in (every ~5 s), sees a newer matching Target, pulls it:
          • app-only change  → new containers start, NO reboot   (seconds)
@@ -90,8 +97,8 @@ v73** and baked into the image.
 
 | State | Where it lives | Updated by | Survives OS update? |
 |---|---|---|---|
-| OS (kernel, rootfs, QLI) | OSTree deployment | lane B (Yocto CI) | replaced by it |
-| Apps (doorbell, web) | compose apps / OCI layers | lane A (container CI) | yes (app lane) |
+| OS (kernel, rootfs, QLI) | OSTree deployment | OS lane (`release-os.sh`) | replaced by it |
+| Apps (doorbell, web) | compose apps / OCI layers | app lane (`release-app.sh`) | yes (app lane) |
 | Enrolled faces + detection log | SQLite on a host volume | the running app | **yes** — it's device‑local runtime data, never shipped |
 
 Keep this table in mind: **enrollment is not an update**. People enrolled on the device stay on the device;
@@ -102,6 +109,6 @@ device‑local state.
 
 - Want the AI story (how the model gets onto the NPU)? → [docs/01](01-ai-pipeline-insightface-aihub-iq9.md)
 - Want to build and run the container? → [docs/02](02-app-container.md)
-- Want the OS built by CI? → [docs/03](03-yocto-ci-github-actions.md)
+- Want the OS built & released from your own box? → [docs/03](03-build-and-release.md)
 - Want the OTA back end standing up with your own keys? → [docs/04](04-update-server-hosting-and-keys.md)
 - Just want to do the whole thing? → [docs/08](08-end-to-end-runbook.md)

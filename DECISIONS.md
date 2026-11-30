@@ -11,14 +11,16 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
    touching trust material is safer born private. Flip to public with
    `gh repo edit munoz0raul/doorbell-ota --visibility public` once you've reviewed it.
 
-2. **CI builds Yocto on *your* build server via a self‑hosted GitHub Actions runner**, not on
-   GitHub‑hosted runners. A QLI image build needs the shared `sstate`/`downloads` caches and ~hours of
-   CPU; GitHub's hosted runners can't carry that. This matches your "use my own build server, git‑trigger
-   the build, get the artifacts back." The runner **lives on** the build server, so GitHub reaches it by
-   **labels** (`self-hosted, yocto, dragonwing`) — there is no SSH and no host/IP anywhere in git. The only
-   host‑specific values are the cache paths, which come from repo **Variables** (`YOCTO_DL_DIR`,
-   `YOCTO_SSTATE_DIR`); the optional app‑staging step uses `UPDATE_SERVER_HOST`/`UPDATE_SERVER_USER`
-   *secrets*. See [docs/03](docs/03-yocto-ci-github-actions.md).
+2. **No CI. A release is a script you run on one box, by hand.** The earlier design used a self‑hosted
+   GitHub Actions runner; I dropped it. `git push` is now **source control only** — it builds and ships
+   nothing. A single box (build + containers + the co‑located `fioserver`) does everything, and a release is
+   a deliberate run of `scripts/release-os.sh` or `scripts/release-app.sh` **on that box**. Rationale: (a) a
+   QLI build needs the shared `sstate`/`downloads` caches and hours of CPU — it wants a real machine, not a
+   hosted runner; (b) the box holds the TUF signing keys, so auto‑signing on every push is a liability — the
+   manual run **is** the safety boundary; (c) because the scripts run *on* the server, they reach it over
+   `localhost:8080`, so the server's host/IP/credentials never enter git. `fiocli` and `composectl` ship
+   **inside** the fioserver image (not on the host PATH); the scripts invoke them via `docker run --network
+   host`. The `.github/workflows/` directory was removed. See [docs/03](docs/03-build-and-release.md).
 
 3. **OTA stack = Foundries `update-server` + `aktualizr-lite` on QLI**, exactly the pattern you proved in
    `electronica-voice-workshop`. I did **not** switch the device to LmP. aktualizr‑lite + OSTree ride on
@@ -46,17 +48,17 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
 
 ## Open questions for you
 
-1. **QLI + aktualizr‑lite, or LmP?** I built the tutorial on **QLI + aktualizr‑lite** (your proven path).
-   If you intend the production device to run Foundries **LmP** instead, docs 03–05 change substantially
-   (LmP has its own build/signing model). Confirm QLI is the target.
+1. ~~**QLI + aktualizr‑lite, or LmP?**~~ **Resolved: QLI + aktualizr‑lite** (QLI 2.1.1, `meta-qcom` series
+   `wrynose`, SOTA client on the QLI image). This is the proven path and the only one the docs target.
 
-2. **Where does the update‑server live in production?** The workshop ran it on a spare board on the
-   demo Wi‑Fi. For a product you'll want it on a stable host with DNS + TLS. I wrote
-   [docs/04](docs/04-update-server-hosting-and-keys.md) for a **generic Linux host via Docker Compose**
-   (works on a VPS, your build server, or on‑prem). Tell me the real host and I'll pin the DNS/TLS/firewall
-   specifics.
+2. ~~**Where does the update‑server live in production?**~~ **Resolved: the one build/release box.** The
+   server runs co‑located with the build on a single Linux host via Docker Compose
+   ([docs/04](docs/04-update-server-hosting-and-keys.md)); releases reach it over localhost. Its
+   device‑facing `DNSNAME`/`SERVER_IP` (what the board connects to) is set once in the on‑box `.env`
+   (gitignored) and never committed. For a hardened production deployment you'd still want DNS + TLS + a
+   firewall in front of `:8443`.
 
-3. **Public vs private repo** (see decision #1) — your call.
+3. **Public vs private repo** (see decision #1) — your call. Still private as of this writing.
 
 4. **Dashboard scope.** I built: enrolled roster + detection log with thumbnails + a live feed snapshot.
    Do you also want remote enroll/delete from the dashboard, or is it read‑only observability? (Remote
@@ -68,8 +70,11 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
 - [x] Docs 00–08 written
 - [x] `apps/doorbell` compose app (adapted from the workshop's proven one)
 - [x] `apps/doorbell-web` dashboard (runs standalone against seeded data; verified rendering)
-- [x] `update-server/` compose + key‑ceremony scripts
-- [x] `.github/workflows` Yocto‑on‑build‑server CI + arm64 app CI
+- [x] `update-server/` compose + key‑ceremony scripts (image now also carries `fiocli` + `composectl`)
+- [x] Release lane: `scripts/release-os.sh`, `release-app.sh`, `fio-login.sh`, `fiocli.sh`, `lib-release.sh`
+      (replaced the GitHub Actions workflows, which were removed)
+- [x] First green QLI 2.1.1 OS build on the box (ostree_repo + `*.qcomflash.tar.gz` produced)
+- [ ] Validate the release lane on the box (`release-os.sh --dry-run`, then a real OS + app Target)
 - [ ] Wire `doorbell_sink.py` into `doorbell.py` (3‑line hook — left for your review, see docs/06)
-- [ ] First real end‑to‑end run on hardware (needs the board + build server on VPN)
+- [ ] First real end‑to‑end run on hardware (board enrolled + pulling a Target)
 - [ ] Door relay/GPIO driver (deferred by you)

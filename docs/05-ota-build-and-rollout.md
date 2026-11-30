@@ -1,14 +1,14 @@
 # 05 · Build a Target, sign it, roll it out
 
-> Goal: turn the CI artifacts from [docs/03](03-yocto-ci-github-actions.md) into a **signed Target** on your
-> update‑server from [docs/04](04-update-server-hosting-and-keys.md), then **roll it out** — to one board or a
-> group. This is the step that makes "a retrained model reaches the door in seconds" real. Prereqs: a running
-> update‑server with an enrolled, approved device; `fiocli` logged in (docs/04 Part 4); `composectl` available
-> (ships in the Foundries tooling / the dev‑shell).
+> Goal: understand what a **Target** is, publish one with the release scripts from
+> [docs/03](03-build-and-release.md), and **roll it out** — to one board or the whole fleet. This is the step
+> that makes "a retrained model reaches the door in seconds" real. Prereqs: a running update‑server with an
+> enrolled, approved device ([docs/04](04-update-server-hosting-and-keys.md)); `scripts/fio-login.sh` done
+> once.
 
 A **Target** is the unit a device pulls. It bundles two things, signed together with your TUF keys:
 
-- an **OSTree commit** — the OS half (kernel, rootfs, QLI). From the Yocto lane.
+- an **OSTree commit** — the OS half (kernel, rootfs, QLI). From the OS lane.
 - a set of **compose apps** — the `doorbell` + `doorbell-web` containers, pinned by digest. From the app lane.
 
 The crucial asymmetry, from [docs/00](00-architecture.md):
@@ -17,27 +17,34 @@ The crucial asymmetry, from [docs/00](00-architecture.md):
 > Only a Target with a *new* OSTree commit costs a reboot. A retrained model is an app change. That's the whole
 > payoff.
 
+The two release scripts encode exactly this. Each changes **one half** of the Target and **carries the other
+half forward** from the current newest `main` Target — so you never have to tell the app lane which OS commit
+to pair with, or the OS lane which apps are live. They read it from the server.
+
 ```
- CI artifacts (docs/03)                       update-server (docs/04)
- ──────────────────────                       ───────────────────────
- os-<board>-<sha>.zip                                 │
-   └ ostree_repo ───────────────────┐                 │
- apps-<sha>.zip                      ├─ assemble ─▶ fiocli updates upload ─▶ Target vN
-   └ doorbell-arm64.tar              │   (composectl)      (TUF-signed)        │
-   └ doorbell-web-arm64.tar ─────────┘                                        ▼
-                                                            fiocli updates create-rollout
-                                                                               │
-                                                      device polls :8443, pulls Target vN
+ release-os.sh                                   release-app.sh
+ ─────────────                                   ──────────────
+ build OS ─▶ ostree_repo ─┐                      buildx arm64 ─▶ composectl ─┐
+ carry apps forward ──────┤                      carry ostree hash forward ──┤
+                          ▼                                                  ▼
+                 fiocli updates upload  ──▶  Target vN (TUF-signed)  ◀── fiocli updates upload
+                                                     │
+                                     fiocli updates create-rollout (or --rollout)
+                                                     │
+                                      device polls :8443, pulls Target vN
 ```
+
+Everything below runs **on the box** (the scripts talk to the server over localhost; `scripts/fiocli.sh` is
+the in‑container `fiocli` for ad‑hoc queries).
 
 ---
 
 ## The two kinds of update (pick your lane)
 
-| You changed… | Lane | OSTree commit | Device reboots? | Typical cadence |
-|---|---|---|---|---|
-| Model / app code (`apps/**`) | **App‑only** | unchanged | **No** | minutes |
-| Kernel / BSP / a system lib / device tree (`kas/**`, `meta-doorbell/**`) | **Full (OS + apps)** | new | **Yes** | occasional |
+| You changed… | Lane | Script | OSTree commit | Device reboots? | Typical cadence |
+|---|---|---|---|---|---|
+| Model / app code (`apps/**`) | **App‑only** | `release-app.sh` | carried forward | **No** | minutes |
+| Kernel / BSP / a system lib / device tree (`kas/**`, `meta-doorbell/**`) | **Full (OS)** | `release-os.sh` | new | **Yes** | occasional |
 
 Most of your day‑to‑day — a new InsightFace model, a dashboard tweak, a bug fix — is **app‑only**.
 
@@ -45,131 +52,102 @@ Most of your day‑to‑day — a new InsightFace model, a dashboard tweak, a bu
 
 ## Part 1 — App‑only update (the common case, no reboot)
 
-### 1.1 Get the app images
-
-Either download the `apps-<sha>` artifact from the Actions run (docs/03 lane A), or build locally:
-
-```bash
-# local arm64 build, resolving dorbell main → a sha for reproducibility
-DORBELL_REF=$(git ls-remote https://github.com/munoz0raul/dorbell refs/heads/main | cut -f1)
-docker buildx build --platform linux/arm64 \
-  --build-arg DORBELL_REF="$DORBELL_REF" \
-  -t doorbell:"$DORBELL_REF" --output type=oci,dest=doorbell-arm64.tar apps/doorbell
-docker buildx build --platform linux/arm64 \
-  -t doorbell-web:latest --output type=oci,dest=doorbell-web-arm64.tar apps/doorbell-web
-```
-
-### 1.2 Find the OSTree commit the device is already running
-
-An app‑only Target must declare the OSTree hash the device currently runs, so the server knows the OS half
-isn't changing. On the device:
+One command builds both arm64 images, bundles them into a signed Target that reuses the OS commit the fleet
+already runs, and (optionally) rolls it out:
 
 ```bash
-ostree admin status | awk '/\*/{print $2}'   # the booted commit hash
+scripts/release-app.sh --rollout front-door --yes
 ```
 
-### 1.3 Assemble, sign, upload
+What it does (full mechanics in [docs/03](03-build-and-release.md) Part 2):
 
-`scripts/stage-app.py` wraps the exact upstream flow (`composectl publish`/`pull` → `fiocli updates upload`).
-Run it from a host that can reach your update‑server's registry and API:
+1. **reads the ostree hash to reuse** from the latest `main` Target — so the app‑only Target declares the OS
+   commit the fleet already runs, and the device knows the OS half isn't changing. (Dies with "run
+   release-os.sh first" if no OS Target exists yet.)
+2. **`buildx`** builds `doorbell` (pinning `dorbell`'s `main` → a sha for reproducibility) and `doorbell-web`
+   for arm64, pushing them to the scratch registry and exporting OCI layers;
+3. **`composectl publish`+`pull`** pins each image by `@sha256:…` and bundles the app content into the upload
+   dir (so the Target can never drift to an image you didn't build);
+4. **`fiocli updates upload main <version> <dir> --ostree-hash <hash> --hardware-id iq-9075-evk`** — the
+   server TUF‑signs the Target.
 
-```bash
-./scripts/stage-app.py \
-  --server http://doorbell-ota.lan:8080 \
-  --tag main \
-  --version "$(date +%Y%m%d%H%M)" \
-  --ostree-hash <commit-from-1.2> \
-  --app doorbell=doorbell-arm64.tar \
-  --app doorbell-web=doorbell-web-arm64.tar \
-  --compose apps/doorbell/docker-compose.yml \
-  --compose apps/doorbell-web/docker-compose.yml
-```
+> **Why the ostree hash is carried, not probed:** an app‑only upload has no `ostree_repo` for the server to
+> read, and the apps *must* pair with the commit already on the device. The script reads that commit from the
+> live `main` Target for you — get it wrong by hand and the device has no valid OS to pair the apps with, and
+> won't apply the Target.
 
-What it does, mirroring `docs/build-an-update.md` upstream:
-
-1. **loads** each OCI archive and **pushes** it into the update‑server's registry under its digest;
-2. `composectl publish` + `composectl pull` to assemble a signed **apps directory** with the images pinned by
-   `@sha256:…` (so the Target can never drift to a different image than you tested);
-3. `fiocli updates upload <tag> <version> <dir> --ostree-hash <hash> --apps doorbell=<sha> …` — the server
-   generates and **TUF‑signs** the Target automatically.
-
-> **Why `--ostree-hash` is mandatory here:** without an `ostree_repo` in the upload, the server can't probe the
-> OS commit, and an app‑only Target *must* match the commit already on the device — otherwise the device has no
-> valid OS to pair the apps with. Get it wrong and the device won't apply the Target.
-
-### 1.4 Roll it out
-
-Uploading a Target does **not** move any device to it. You create a **rollout** naming who gets it:
-
-```bash
-# a single board by UUID (find UUIDs with `fiocli devices list`)
-fiocli updates create-rollout main <version> --name front-door-only --uuids <device-uuid>
-
-# or everything on the tag
-fiocli updates create-rollout main <version> --name all-main
-```
-
-Watch it land:
-
-```bash
-fiocli updates tail <version> --rollout front-door-only --until-done --timeout 30m
-# on the device, in parallel:
-journalctl -fu aktualizr-lite      # "Downloading… Installed… no reboot"
-```
-
-Within one poll interval (~5 s) the board pulls the new containers and restarts just them. The dashboard on
-`:8070` keeps its enrolled roster — that's device‑local state, never part of a Target (docs/00, docs/06).
+Pin an exact app commit instead of `main` with `--dorbell-ref <sha>`. Omit `--rollout` to upload without
+shipping, then roll out separately (Part 3).
 
 ---
 
 ## Part 2 — Full OS update (new OSTree commit, reboots once)
 
-When the Yocto lane produced a new OS (`os-<board>-<sha>` artifact):
+When a Yocto layer changed (`kas/**`, `meta-doorbell/**`), build and publish the OS half — the **running apps
+are carried forward** automatically from the current `main` Target, so the device keeps the exact containers
+it had, on a new OS:
 
 ```bash
-# unpack the artifact's ostree_repo next to the apps you want paired with it
-tar xzf iq-9075-evk-ostree_repo.tgz        # → ./ostree_repo
-
-./scripts/stage-app.py \
-  --server http://doorbell-ota.lan:8080 \
-  --tag main \
-  --version "$(date +%Y%m%d%H%M)" \
-  --ostree-repo ./ostree_repo \
-  --hardware-id iq-9075-evk \
-  --app doorbell=doorbell-arm64.tar \
-  --app doorbell-web=doorbell-web-arm64.tar \
-  --compose apps/doorbell/docker-compose.yml \
-  --compose apps/doorbell-web/docker-compose.yml
+scripts/release-os.sh --rollout front-door --yes          # build + publish + roll out
+# or, to publish the last build without rebuilding:
+scripts/release-os.sh --no-build --rollout front-door --yes
 ```
 
-Here the server probes the OSTree commit from the repo, so you pass `--ostree-repo` instead of `--ostree-hash`
-(and `--hardware-id` since there's no FoundriesFactory to infer it from). Roll it out exactly as in 1.4. This
-time the device writes a **new OSTree deployment and reboots into it**, bringing the paired apps with it.
+Here the upload dir contains the `ostree_repo`, so the server **probes** the OS commit and hardware‑id from
+it (no `--ostree-hash` needed). Roll it out exactly as an app update. This time the device writes a **new
+OSTree deployment and reboots into it**, bringing the carried‑forward apps with it.
+
+> The first `main` Target has no apps to carry forward yet — `release-os.sh` publishes an OS‑only Target and
+> warns you. Follow it with `release-app.sh` to add the containers; from then on each lane carries the other.
 
 ---
 
 ## Part 3 — Targeting specific devices (staged rollouts)
 
-Every IQ‑9075 enrolled on a tag becomes eligible for the newest Target on that tag — all identical hardware,
-so one Target is correct for the whole fleet. You still usually don't want *every* device to jump at once. Two
-knobs:
+Publishing a Target does **not** move any device to it — a **rollout** names who gets it. The release scripts
+take `--rollout <group>` (or `--rollout all`); for finer control, drive rollouts directly with
+`scripts/fiocli.sh`.
 
-- **Canary by UUID** — `create-rollout --uuids <uuid>` to one board first, verify it (`updates tail`,
-  the dashboard, the NPU smoke test), then a second rollout to the rest. This is the safe default — roll out
-  to `front-door` before the whole building.
-- **Rings by tag** — enroll a few boards on a `canary` tag and the rest on `main`; upload to `canary` first,
-  promote to `main` once it's proven. Cleaner at fleet scale.
+Every IQ‑9075 enrolled on `main` is eligible for the newest Target on `main` — all identical hardware, so one
+Target is correct for the whole fleet. You still usually don't want *every* device to jump at once:
+
+- **Canary first** — roll out to one board's group, verify it (`scripts/fiocli.sh updates tail`, the
+  dashboard, the NPU smoke test), then roll out to the rest. The safe default.
+- **Rings by group** — put a few boards in a `canary` group and the rest in `production`; roll out to
+  `canary` first, promote once it's proven.
+
+```bash
+# publish without shipping, then roll out in stages:
+scripts/release-app.sh                                     # uploads Target vN, no rollout
+scripts/fiocli.sh updates create-rollout <version> canary-vN     --groups canary
+#   …verify the canary, then:
+scripts/fiocli.sh updates create-rollout <version> production-vN --groups production
+```
 
 Either way, the server pins each app image by digest, so a rollout can never substitute an image you didn't
-stage.
+build.
+
+---
+
+## Watch it land
+
+```bash
+scripts/fiocli.sh updates tail <version> --rollout <name> --until-done --timeout 30m
+# on the device, in parallel:
+journalctl -fu aktualizr-lite      # "Downloading… Installed…" — no reboot for an app update
+```
+
+Within one poll interval (~5 s) the board pulls the new containers and restarts just them. The dashboard on
+`:8070` keeps its enrolled roster — that's device‑local state, never part of a Target
+([docs/00](00-architecture.md), [docs/06](06-device-webserver.md)).
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Device ignores the new Target | Tag mismatch, or app‑only `--ostree-hash` ≠ booted commit | Check `fiocli devices list` tag vs upload tag; re‑read the booted hash (1.2) |
-| `fiocli updates upload` rejected: version collision | That version already exists for the tag | Bump `--version` (the timestamp scheme avoids this) |
-| App update tried to reboot | You passed an `--ostree-repo` (full Target) when you meant app‑only | Use `--ostree-hash` with the *current* commit for app‑only |
+| `release-app.sh` dies: "no `main` Target yet" | No OS Target to carry an ostree hash from | Run `scripts/release-os.sh` once first |
+| Device ignores the new Target | Tag mismatch, or it's not in the rollout's group | `scripts/fiocli.sh devices list` — check tag + group vs the rollout |
+| `updates upload` rejected: version collision | That version already exists for the tag | Re‑run (the default timestamp version avoids this) or pass `--version` |
 | Device pulls but containers fail on the NPU | Image/firmware version skew (docs/02), not an OTA problem | Confirm the smoke test in docs/02 on that board first |
 | Rollout created, nothing happens | aktualizr‑lite not polling / gateway unreachable | `journalctl -fu aktualizr-lite`; re‑check docs/04 gateway reachability |
 
