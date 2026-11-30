@@ -22,25 +22,24 @@ cd -- "$(dirname -- "$(readlink -f -- "$0")")"
 
 DNSNAME="${DNSNAME:-demo-server.local}"
 SERVER_IP="${SERVER_IP:-}"
-# Cert lifetimes (fioserver pki-init defaults: TLS 365d, CA 7300d≈20y). Device CA
-# long so you're not re-issuing device identities every year; server TLS shorter.
-TLS_EXPIRY_DAYS="${TLS_EXPIRY_DAYS:-3650}"
-CA_EXPIRY_DAYS="${CA_EXPIRY_DAYS:-7300}"
+# Optional non-default admin password (otherwise the server seeds admin:admin,
+# which you MUST change in the UI immediately after init).
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 
 echo "== update-server key ceremony =="
 echo "   dnsname:  ${DNSNAME}"
 echo "   ip:       ${SERVER_IP:-<none> (devices must resolve the dnsname)}"
-echo "   tls cert: ${TLS_EXPIRY_DAYS}d   device/root CA: ${CA_EXPIRY_DAYS}d"
 echo
 
 # Build the image if needed, then run devserver-init as a one-shot container that
 # writes into the SAME named volume the serve service uses.
 docker compose build fioserver
 
-init_args=(devserver-init --dnsname "${DNSNAME}"
-           --tlsexpirydays "${TLS_EXPIRY_DAYS}"
-           --caexpirydays "${CA_EXPIRY_DAYS}")
-[ -n "${SERVER_IP}" ] && init_args+=(--ip "${SERVER_IP}")
+# Current fioserver devserver-init takes only --dnsname / --ip / --admin-password
+# (older trees also had --tlsexpirydays / --caexpirydays; those were removed).
+init_args=(devserver-init --dnsname "${DNSNAME}")
+[ -n "${SERVER_IP}" ]      && init_args+=(--ip "${SERVER_IP}")
+[ -n "${ADMIN_PASSWORD}" ] && init_args+=(--admin-password "${ADMIN_PASSWORD}")
 
 docker compose run --rm fioserver "${init_args[@]}"
 

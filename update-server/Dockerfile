@@ -6,7 +6,11 @@
 # them. git-lfs is needed at runtime for the web UI's assets.
 #
 # Pin UPDATE_SERVER_REF to a release tag/commit for a reproducible server.
-FROM golang:1.22-bookworm AS build
+# update-server's go.mod tracks a recent Go (>= 1.27.3 as of this writing). Pin a
+# build base that satisfies it, and set GOTOOLCHAIN=auto so Go transparently
+# fetches the exact toolchain the module asks for if upstream bumps it again.
+FROM golang:1.27-bookworm AS build
+ENV GOTOOLCHAIN=auto
 ARG UPDATE_SERVER_REPO=https://github.com/foundriesio/update-server
 ARG UPDATE_SERVER_REF=main
 RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs && \
@@ -15,8 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs && 
     git -C /src checkout "$UPDATE_SERVER_REF" && \
     git -C /src lfs pull
 WORKDIR /src
+# The admin CLI lives at cmd/cli upstream (older trees called it cmd/fiocli); we
+# install it as `fiocli`, which the release scripts invoke to upload/sign Targets.
 RUN CGO_ENABLED=1 go build -o /out/fioserver github.com/foundriesio/update-server/cmd/server && \
-    (go build -o /out/fiocli github.com/foundriesio/update-server/cmd/fiocli || true)
+    CGO_ENABLED=1 go build -o /out/fiocli   github.com/foundriesio/update-server/cmd/cli
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
