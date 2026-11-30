@@ -1,25 +1,38 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/siemens/kas/master/kas/schema-kas.json
 #
 # IQ-9075 EVK (QCS9075, HTP v73) — the canonical board for this tutorial.
-# Builds a SOTA-enabled QLI image: aktualizr-lite + docker, pointed at your
+# Builds a QLI 2.1.1 SOTA image: aktualizr-lite + docker, pointed at your
 # self-hosted update-server (via common.yml). The doorbell + doorbell-web apps
 # are NOT in this image — they ship as OTA compose apps (docs/02, docs/05).
+#
+# Target is the stock qcom-multimedia-image (weston + gstreamer + graphics); the
+# doorbell OS tweaks ride in through common.yml's IMAGE_INSTALL:append, so no
+# custom image recipe is needed. This set of includes mirrors the proven
+# electronica-voice-workshop config.
 #
 # Build:  ./build-os.sh --kasfile kas/iq-9075-evk.yml
 
 header:
   version: 14
   includes:
-    # Machine + distro come from meta-qcom's CI configs.
+    # Machine + distro + release wiring come from meta-qcom's CI configs.
     - repo: meta-qcom
       file: ci/iq-9075-evk.yml
     - repo: meta-qcom
-      file: ci/qcom-distro-sota.yml     # enables the SOTA client (aktualizr-lite)
+      file: ci/qcom-distro-sota.yml       # enables the SOTA client (aktualizr-lite)
+    - repo: meta-qcom
+      file: ci/performance.yml
     - repo: meta-qcom
       file: ci/base.lock.yml
+    - repo: meta-qcom
+      file: ci/capsule.yml                # UEFI capsule machinery (flashable/signable image)
+    - repo: meta-qcom
+      file: ci/capsule-test-keys.yml
+    - repo: meta-qcom
+      file: ci/meta-arm.yml               # TF-A / trusted-firmware wiring
     - common.yml
 
-target: iq-9075-evk-demo-image
+target: qcom-multimedia-image
 
 repos:
   # This repo's local OS-side layer (polling override, static gids).
@@ -29,13 +42,14 @@ repos:
 
   meta-qcom:
     url: https://github.com/qualcomm-linux/meta-qcom
-    branch: wrynose          # QLI 2.x LTS; locks/qli-2.1.lock.yml pins the exact commit
-    # Branch/commit pinned by locks/qli-2.1.lock.yml (build-os.sh --lock).
+    refspec: qli-2.1.1       # QLI 2.1.1 release tag (series: wrynose)
+    # After a green build, pin exact commits with locks/qli-2.1.1.lock.yml
+    # (kas dump --update --lock); build-os.sh --lock then layers it on top.
 
-  # IQ-9075 needs no Arduino layers; the lock pins the repo, so disable its layers.
+  # IQ-9075 needs no Arduino layers; pin the repo but disable its layers.
   meta-qcom-arduino:
     url: https://github.com/qualcomm-linux/meta-qcom-arduino
-    branch: wrynose
+    refspec: qli-2.1.1
     layers:
       .: disabled
 
