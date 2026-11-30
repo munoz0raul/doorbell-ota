@@ -50,7 +50,11 @@ local_conf_header:
 
   docker: |
     # The app ships as containers, so the OS needs a container runtime + compose.
-    IMAGE_INSTALL:append = " docker-ce docker-compose"
+    # meta-virtualization's engine recipe is docker-moby (there is no docker-ce
+    # here). qcom-multimedia-image already pulls docker-compose when
+    # 'virtualization' is in DISTRO_FEATURES (it is, via qcom-base.inc); we name
+    # both explicitly so the engine is guaranteed regardless of the base image.
+    IMAGE_INSTALL:append = " docker-moby docker-compose"
 
   cmdline: |
     # Reboot after a crash instead of waiting in the firmware's USB crash-dump

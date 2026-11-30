@@ -42,22 +42,28 @@ repos:
 
   meta-qcom:
     url: https://github.com/qualcomm-linux/meta-qcom
-    refspec: qli-2.1.1       # QLI 2.1.1 release tag (series: wrynose)
+    branch: wrynose          # QLI 2.1.1 series. meta-qcom's own ci/*.yml includes
+                             # pin this repo to branch:wrynose, so we must match
+                             # (kas 5.x forbids a top-level tag colliding with the
+                             # include's branch). Exact commits are pinned by the
+                             # included ci/base.lock.yml; a post-build kas dump
+                             # --lock snapshots the rest into locks/.
     # After a green build, pin exact commits with locks/qli-2.1.1.lock.yml
     # (kas dump --update --lock); build-os.sh --lock then layers it on top.
 
   # IQ-9075 needs no Arduino layers; pin the repo but disable its layers.
   meta-qcom-arduino:
     url: https://github.com/qualcomm-linux/meta-qcom-arduino
-    refspec: qli-2.1.1
+    branch: wrynose             # match the include's branch pin (as with meta-qcom);
+                                # layers disabled below (IQ-9075 needs no Arduino).
     layers:
       .: disabled
 
-  meta-ai:
-    # meta-qcom's distro pulls meta-ai (onnxruntime/tflite); the doorbell app
-    # carries its own runtime in its container, so the OS needs none of it.
-    layers:
-      .: disabled
+  # meta-ai stays ENABLED: the qcom-distro layer hard-depends on the 'ai' layer
+  # (LAYERDEPENDS), so disabling it breaks parsing. Enabling the layer only makes
+  # its recipes available — it does NOT pull onnxruntime/tflite into the rootfs
+  # unless IMAGE_INSTALL asks, and common.yml doesn't. The doorbell app still
+  # carries its own NPU runtime in its container. (Left as the include's default.)
 
 local_conf_header:
   bbmask-arduino: |
