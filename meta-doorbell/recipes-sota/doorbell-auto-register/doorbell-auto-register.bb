@@ -31,6 +31,7 @@ SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 DOORBELL_REG_TOKEN ?= ""
 FIO_DEVICE_API ?= "http://demo-server.local:8080/v1/devices"
 LMP_FACTORY_TAG ?= "main"
+FIO_DNSNAME ?= "demo-server.local"
 
 do_install() {
     install -d ${D}${bindir}
@@ -50,6 +51,7 @@ DEVICE_API="${FIO_DEVICE_API}"
 API_TOKEN="${DOORBELL_REG_TOKEN}"
 TAG="${LMP_FACTORY_TAG}"
 HWID="${MACHINE}"
+DNSNAME="${FIO_DNSNAME}"
 EOF
     chmod 0600 ${D}${sysconfdir}/doorbell/auto-register.env
 }
@@ -61,4 +63,4 @@ FILES:${PN} = "${bindir}/doorbell-auto-register \
 
 # The baked token is part of this task's output — make the signature depend on it
 # so a changed token forces a rebuild instead of silently reusing stale sstate.
-do_install[vardeps] += "DOORBELL_REG_TOKEN FIO_DEVICE_API LMP_FACTORY_TAG"
+do_install[vardeps] += "DOORBELL_REG_TOKEN FIO_DEVICE_API LMP_FACTORY_TAG FIO_DNSNAME"

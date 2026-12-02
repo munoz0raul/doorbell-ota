@@ -139,6 +139,14 @@ Targets the device is eligible for — a device only pulls Targets carrying its 
 
 The server's registration endpoint (`POST /v1/devices`) has **two** ways in. Pick one.
 
+> **The one DNS subtlety both paths handle for you.** `sota.toml` is written **IP‑based**, so the device
+> reaches the gateway with no DNS at all. But the *app bundle* pins its container‑registry host as the server's
+> **DNSNAME** (`demo-server.local` by default) — and on a flat LAN with no DNS/mDNS for that name, app install
+> would fail with `lookup demo-server.local: no such host`. Both enrollment paths below close this gap
+> automatically: after registering, they pin `DNSNAME → <server‑IP>` in the board's `/etc/hosts` (idempotent;
+> `/etc` survives OSTree merges). Override the name with `FIO_DNSNAME` (build) or `--dns-name` (manual) if your
+> server's cert uses a different one.
+
 ### 3a — Zero‑touch self‑enroll (recommended for a product)
 
 This is the "flash it, power it on, it appears in your fleet — no human touches it" path. It's how a real
@@ -168,10 +176,16 @@ The three moving parts:
 > of the procedure, not an afterthought:
 > - **Scope it narrow.** A device‑creation token can enroll devices and nothing else. Never bake your admin
 >   token.
-> - **Revoke it when you're done provisioning** (admin → API tokens → revoke), or rotate it per production
->   batch. After revocation the baked token is dead weight — already‑enrolled devices keep their own minted
->   mTLS certs and are unaffected. This is the single most important habit: a leaked image with a **revoked**
->   token can register nothing.
+> - **Revoke it when you're done provisioning**, or rotate it per production batch. After revocation the baked
+>   token is dead weight — already‑enrolled devices keep their own minted mTLS certs and are unaffected. This
+>   is the single most important habit: a leaked image with a **revoked** token can register nothing.
+>
+> **Where revoke lives (this build).** Revocation is a **web‑UI action** (`http://<DNSNAME>:8080/` → admin →
+> API tokens → revoke). The pinned `fioserver`/`fiocli` here expose **no token‑revoke subcommand** — `fiocli`
+> covers `configs / devices / updates / pki / login` only, and tokens are stored hashed, not in plaintext — so
+> there is no scripted CLI revoke to reach for. Mint the token in the UI (3a) and revoke it in the UI. Until
+> you do, keep it only in the gitignored `kas/site.yml`; the first‑boot service already drops the baked
+> `auto-register.env` from each device after it enrolls, so the token isn't left at rest on the board.
 
 ### 3b — Manual enroll (one board, or no token baked)
 
@@ -225,6 +239,7 @@ admin → API tokens, or omit `--token` for the interactive device flow.)
 | Device shows pending forever | User code never approved (manual flow, 3b) | Approve via UI or `scripts/fiocli.sh devices approve <code>` |
 | Zero‑touch board never registers | No real token baked (sentinel), or `FIO_DEVICE_API` unreachable from the board | `journalctl -u doorbell-auto-register` on the board; confirm `kas/site.yml` had a real token + server at build; confirm the board can reach `:8080` |
 | Zero‑touch: `401/403` in the auto‑register log | Token revoked, wrong, or lacks device‑create scope | Mint a fresh device‑scope token (3a), rebuild/reflash, or enroll that board manually (3b) |
+| App install fails: `lookup demo-server.local: no such host` | The registry DNSNAME doesn't resolve on the board's LAN and the `/etc/hosts` alias wasn't written | Normally both enroll paths add it automatically; if you enrolled another way, add `<server-IP> <DNSNAME>` to the board's `/etc/hosts`, or set `FIO_DNSNAME`/`--dns-name` to match your cert |
 
 ## Where to go next
 

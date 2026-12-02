@@ -177,5 +177,6 @@ IQ‑9075s.
 ## That's the product
 
 You flashed a board once, mounted it by the door, and now a `git push` + one release command reaches it —
-signed, over the air, in seconds for an app change. The door relay itself is the one deferred piece
-([docs/07](07-door-hardware.md)), and when you add it, it ships through this very same loop.
+signed, over the air, in seconds for an app change. The door relay's software seam already ships (disabled by
+default, [docs/07](07-door-hardware.md)); turning on a physical lock is just config + hardware, and it ships
+through this very same loop.

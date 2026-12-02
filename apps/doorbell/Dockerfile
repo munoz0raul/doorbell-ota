@@ -56,12 +56,18 @@ RUN cp /tmp/dorbell/doorbell.py /app/ && \
     cp -r /tmp/dorbell/qnn_context /app/ && \
     rm -rf /tmp/dorbell
 
-# ── Product state sink (doorbell-ota addition) ───────────────────────────────
+# ── Product integration: dashboard sink + door-relay seam (doorbell-ota) ──────
 # doorbell_sink.py records enrollments + detections to the shared SQLite the
-# dashboard reads. It is import-safe and a no-op until doorbell.py calls it (the
-# 3-line hook is in docs/06). Shipping it in the image means the hook is the only
-# change you ever make to the upstream app.
+# dashboard reads; door.py is the physical door-relay seam (disabled by default,
+# env-armed per docs/07). Both are import-safe. wire_hooks.py injects the tiny
+# additive hooks into the cloned upstream doorbell.py at build time (an import, a
+# record_enroll at the enroll point, and record_detection + door.actuate at the
+# access-decision point) — so the upstream app stays unforked and the hook is the
+# only change. It is idempotent and fails the build loudly if upstream drifts.
 COPY doorbell_sink.py /app/doorbell_sink.py
+COPY door.py /app/door.py
+COPY wire_hooks.py /app/wire_hooks.py
+RUN python3 /app/wire_hooks.py /app/doorbell.py
 
 # xvfb: virtual framebuffer so cv2/Qt init without a real X server (fallback when
 # Weston is absent). gosu: drop to the Weston UID after root-only device setup.

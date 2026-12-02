@@ -25,8 +25,9 @@ shipped as a **container**, and an **on‑device web dashboard** of who's enroll
 
 Point a USB webcam at your door. The doorbell runs face detection + recognition entirely on the edge:
 
-- **Known face → door unlocks.** Unknown face → stays locked. (The relay/GPIO wiring is
-  [deferred](docs/07-door-hardware.md) — this repo builds everything up to the "unlock" decision.)
+- **Known face → door unlocks.** Unknown face → stays locked. (The relay/GPIO software seam
+  [ships disabled](docs/07-door-hardware.md) — this repo builds everything up to the "unlock" decision, and
+  the physical lock is opt‑in config + wiring.)
 - **Self‑enrollment** by showing a LinkedIn QR code — no laptop, no re‑flash.
 - **An on‑device web dashboard** at `http://<board>:8070` lists everyone enrolled and logs every
   detection with a thumbnail and timestamp — so the owner can see *who the door saw*, from their phone,
@@ -85,7 +86,7 @@ Each doc is self‑contained but they build on each other. Newcomers: read **00*
 | 04 | [**Update‑server: hosting + the key ceremony**](docs/04-update-server-hosting-and-keys.md) | A running `fioserver` with its TUF root, PKI, and admin — and *you* holding the keys. |
 | 05 | [**Building & rolling out OTA updates**](docs/05-ota-build-and-rollout.md) | A device that pulls a new app version within seconds of your rollout. |
 | 06 | [**On‑device web dashboard**](docs/06-device-webserver.md) | `http://<board>:8070` — enrolled people + a live detection log. |
-| 07 | [**Opening the door (hardware)**](docs/07-door-hardware.md) | The GPIO/relay plan — deliberately deferred; the hook is specified. |
+| 07 | [**Opening the door (hardware)**](docs/07-door-hardware.md) | The GPIO/relay seam — ships disabled by default; enable with env + wiring. |
 | 08 | [**End‑to‑end runbook**](docs/08-end-to-end-runbook.md) | The whole thing, start to finish, as one checklist. |
 
 ## Repository layout

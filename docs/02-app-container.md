@@ -78,16 +78,23 @@ the resolved commit SHA as `DORBELL_REF`**, so a given Target is byte‑for‑by
 [docs/03](03-build-and-release.md)). The IQ‑9075 (v73/`qcs9075`) context binaries (`qnn_context/`) are
 copied in — ~5 MB — and `start.sh` pins the app to that pair at runtime.
 
-### The one addition this repo makes: `doorbell_sink.py`
+### The three files this repo adds — and the build‑time wiring
 
 ```dockerfile
-COPY doorbell_sink.py /app/doorbell_sink.py
+COPY doorbell_sink.py /app/doorbell_sink.py   # dashboard state sink (docs/06)
+COPY door.py          /app/door.py            # physical door‑relay seam, disabled by default (docs/07)
+COPY wire_hooks.py    /app/wire_hooks.py      # idempotent build‑time patcher
+RUN  python3 /app/wire_hooks.py /app/doorbell.py
 ```
 
-This is the only file this repo adds to the upstream app. It records enrollments and detections to the
-shared SQLite the dashboard reads. It's import‑safe and a no‑op until `doorbell.py` calls it — the 3‑line
-integration hook is documented in [docs/06](06-device-webserver.md). Shipping it in the image means that
-hook is the *only* change you ever make to the upstream app.
+The upstream app is cloned verbatim and knows nothing about this repo's dashboard or door seam. Rather than
+**fork** it, `wire_hooks.py` applies three tiny, additive hooks to the cloned `doorbell.py` **at build time**:
+an `import`, a `record_enroll()` at the QR‑enrollment point, and a `record_detection()` + `door.actuate()` at
+the access‑decision point. The patcher is anchored (each insertion matches an exact upstream line) and
+idempotent — if upstream drifts and an anchor is missing, **the build fails loudly here** instead of shipping a
+silently‑unwired app. Both `doorbell_sink.py` and `door.py` are import‑safe no‑ops until called, so the wiring
+never changes inference behaviour. The hooks are detailed in [docs/06](06-device-webserver.md) (sink) and
+[docs/07](07-door-hardware.md) (door). Because this happens in the image, you never hand‑edit the upstream app.
 
 ### What is **not** baked in
 
@@ -99,12 +106,20 @@ Pre‑stage them once and mount read‑only; absent is fine, because the NPU pat
 The container runs [`apps/doorbell/start.sh`](../apps/doorbell/start.sh) as root, does privileged setup, then
 drops to a non‑root UID. Four jobs:
 
-1. **Find the board's DSP `cdsp` directory and symlink it to `/usr/lib/dsp/cdsp`.** The in‑container FastRPC
-   library probes that hardcoded path for `fastrpc_shell_unsigned_3` + `libQnnHtpV*Skel.so`. The board keeps
-   them under `/usr/share/qcom/...`; the script `find`s the real dir and symlinks it. Needs root.
-2. **Pin `DOORBELL_SOC_TAG=qcs9075`** so the app loads the IQ‑9075 (HTP v73) context binary. `start.sh`
-   confirms the board's HTP skel is `libQnnHtpV73Skel.so` and warns if it isn't — a guard against running this
-   IQ‑9075 image on the wrong hardware (see [docs/01](01-ai-pipeline-insightface-aihub-iq9.md)).
+1. **Find the board's FastRPC *shell* and symlink its directory to `/usr/lib/dsp/cdsp`.** The in‑container
+   FastRPC library can't read the board's device‑tree model, so it falls back to probing that hardcoded path
+   for the shell `fastrpc_shell_unsigned_3`. The board keeps it under `/usr/share/qcom/.../dsp/cdsp`; the
+   script `find`s that dir and symlinks it. Needs root. **Key on the shell alone** — the QNN HTP *skel*
+   (`libQnnHtpV73Skel.so`) is **not** on the board, it ships inside the `qai-appbuilder` wheel, and the wheel
+   also sets `ADSP_LIBRARY_PATH` to its own libs. (This is the fix for a real freeze: an earlier `start.sh`
+   additionally required the skel to be present on the board next to the shell, found none, and so never
+   created the symlink → the HTP session was refused and, under camera load, the execute path spun on a dead
+   DSP session holding the Python GIL → the UI froze. See the `start.sh` header.)
+2. **Never set `ADSP_LIBRARY_PATH` by hand, and pin `DOORBELL_SOC_TAG=qcs9075`** so the app loads the IQ‑9075
+   (HTP v73) context binary. The wheel's own `ADSP_LIBRARY_PATH` must win — override it and FastRPC can't find
+   the skel (`Failed to load skel`, `qnn_open 0x80000406`), another silent CPU fallback. If no board shell is
+   found at all, `start.sh` says so plainly and starts on CPU rather than pretending (see
+   [docs/01](01-ai-pipeline-insightface-aihub-iq9.md) for the version triad).
 3. **Prepare `/var/doorbell`** (world‑writable `thumbs/`) so the dropped UID can write the SQLite + thumbnails
    the dashboard reads.
 4. **Drop to the Weston UID via `gosu`** so Weston's UID‑based XWayland auth lets the OpenCV window draw on
@@ -131,7 +146,7 @@ services:
       DOORBELL_STATE_DIR: /var/doorbell
     volumes:
       - /var/doorbell:/var/doorbell                                   # shared product state
-      - /usr/share/qcom:/usr/share/qcom:ro                            # DSP shell + skels
+      - /usr/share/qcom:/usr/share/qcom:ro                            # DSP shell only (skel ships in the wheel)
       - /usr/lib/libcdsprpc.so:/usr/lib/aarch64-linux-gnu/libcdsprpc.so:ro   # (+ .so.1, .so.1.0.0)
       - /usr/lib/libadsprpc.so:/usr/lib/aarch64-linux-gnu/libadsprpc.so:ro   # (+ .so.1, .so.1.0.0)
       - /root/.insightface:/app/.insightface:ro                       # CPU fallback models (optional)

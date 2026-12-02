@@ -1,49 +1,71 @@
-# 07 · Door hardware — the physical relay (deferred)
+# 07 · Door hardware — the physical relay (seam ships, disabled)
 
-> Status: **deferred stub.** Everything else in this tutorial — AI on the NPU, the container, the dashboard,
-> the build + release lane, OTA — is complete and runnable without any door attached. This chapter is the one
-> piece left for later, documented here so the seam is clean when you pick it up.
+> Status: **software seam ships; physical actuation is opt‑in and off by default.** Everything else in this
+> tutorial — AI on the NPU, the container, the dashboard, the build + release lane, OTA — is complete and
+> runnable without any door attached. The door *code* is now in the image too, but it is a **no‑op** until you
+> deliberately enable it and wire real hardware, so a fielded demo never drives a lock by accident.
 
 Today the app makes a **decision** (`unlock` / `deny`) and surfaces it: the on‑screen overlay (green/red), the
-dashboard detection log ([docs/06](06-device-webserver.md)), and the `doorbell_sink.record_detection(...,
-decision=...)` call. What it does **not** yet do is drive a physical lock. That's deliberate — a strike/relay
-is the one part that varies per installation and carries real safety/electrical consequences, so it's kept out
-of the demo until you're ready.
+dashboard detection log ([docs/06](06-device-webserver.md)), and the `doorbell_sink.record_detection(...)`
+call. Alongside that same decision it now calls `door.actuate(decision)` — which, unconfigured, **does
+nothing**. Driving a real strike/relay is the one part that varies per installation and carries real
+safety/electrical consequences, so it stays inert until you opt in.
 
-## The clean seam that's already there
+## The seam that's already wired
 
-The decision is already a single, named value flowing through one function. Actuating a door is one more
-side‑effect at that same point — no new plumbing:
+The decision is a single, named value flowing through one point, and [`apps/doorbell/wire_hooks.py`](../apps/doorbell/wire_hooks.py)
+already injects the actuation call there at build time ([docs/02](02-app-container.md)):
 
 ```python
-# in doorbell.py, where a recognised face yields a decision today:
-decision = "unlock" if score >= THRESHOLD and name != "unknown" else "deny"
-doorbell_sink.record_detection(name, score, decision, thumb_bgr=face)   # already here
-# door.actuate(decision)   # ← the only line this chapter will add
+# in doorbell.py, at the access decision (injected by wire_hooks.py):
+doorbell_sink.record_detection(match, _sim, _decision)   # dashboard log
+door.actuate(_decision)                                  # pulses ONLY on "unlock", and only if enabled
 ```
 
-So the future `door.actuate()` reads the same `decision` the dashboard already shows. Nothing upstream changes.
+[`apps/doorbell/door.py`](../apps/doorbell/door.py) is that seam. By design it is **fail‑secure and silent
+unless fully configured** — `actuate()` returns immediately (no‑op) unless **all** of these hold: `DOORBELL_DOOR_ENABLE`
+is set, `DOORBELL_DOOR_LINE` names a GPIO line, and `libgpiod` is importable in the container. So the code
+ships in every image but a plain demo never energises anything.
 
-## What a real build will need to decide (later)
+## Enabling it (when you have hardware)
+
+`door.py` is driven entirely by environment variables — add them to the inference service in
+[`apps/doorbell/docker-compose.yml`](../apps/doorbell/docker-compose.yml) and ship it as an ordinary app‑only
+update (docs/05):
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `DOORBELL_DOOR_ENABLE` | *(unset)* | Master switch. Unset ⇒ `actuate()` is a no‑op. |
+| `DOORBELL_DOOR_LINE` | *(unset)* | GPIO line offset (or name) driving the relay. Required to arm. |
+| `DOORBELL_DOOR_CHIP` | `gpiochip0` | Which `/dev/gpiochip*` the line is on. |
+| `DOORBELL_DOOR_ACTIVE_LOW` | *(unset)* | Set if the relay board is active‑low. |
+| `DOORBELL_DOOR_PULSE_S` | `2.0` | Unlock pulse length, seconds (hard‑capped at 10). |
+| `DOORBELL_DOOR_COOLDOWN_S` | `5.0` | Minimum gap between pulses, so a lingering face can't chatter the relay. |
+
+The design decisions `door.py` already encodes — so you don't have to rediscover them:
 
 - **Interface from the board.** A Dragonwing GPIO (General Purpose Input/Output) pin → a relay/MOSFET driver
-  → the strike's own power supply. The lock is **never** powered from the board. From a container this means
-  exposing the GPIO (character‑device `/dev/gpiochip*` via libgpiod) the way docs/02 already exposes the DSP
-  nodes — a bind mount + privileged, or an explicit `--device`.
-- **Fail‑safe vs fail‑secure.** Does the door default to locked or unlocked on power loss? This is a safety and
-  sometimes a fire‑code decision, not a software one. Decide it before wiring anything.
-- **Pulse, don't hold.** A strike is energised for a second or two, then released — a timed pulse, with a
-  hard ceiling so a software hang can't hold it open.
-- **Debounce the decision.** The recogniser already throttles repeat detections (docs/06); the actuator should
-  additionally refuse to re‑fire within a cooldown, so a face lingering in frame doesn't chatter the relay.
-- **OTA‑updatable like everything else.** The door logic lives in the **app container**, so it ships and
-  updates through the same app lane (docs/05) — a relay‑timing change is an app‑only update, no reboot.
+  → the strike's own power supply. The lock is **never** powered from the board. From the container this means
+  exposing the GPIO character device (`/dev/gpiochip*` via libgpiod) — the `privileged` inference container
+  (docs/02) already has it; a locked‑down deployment would bind‑mount the specific chip instead.
+- **Fail‑secure, resting de‑energised.** The line sits inactive; `actuate("unlock")` *pulses* it. A strike that
+  must stay powered‑to‑lock (fail‑safe) is a wiring/fire‑code choice you make with `DOORBELL_DOOR_ACTIVE_LOW`
+  and the relay board — decide it before wiring anything.
+- **Pulse, don't hold.** Energised for `DOORBELL_DOOR_PULSE_S` by a background daemon thread, then released —
+  with a hard ceiling so a software hang can't hold the door open.
+- **Debounce the decision.** The recogniser already throttles repeat detections (docs/06); `door.py`
+  *additionally* refuses to re‑fire within `DOORBELL_DOOR_COOLDOWN_S`.
+- **Exception‑swallowing.** Like the sink, any GPIO error is caught and logged — a wiring fault never takes
+  inference down. Supports both libgpiod v2 (`request_lines`) and v1 (`chip.get_line`).
+- **OTA‑updatable like everything else.** The door logic lives in the **app container**, so enabling it or
+  changing relay timing is an app‑only update (docs/05) — no reboot.
 
-## Why it's safe to ship without it
+## Why it's safe to ship (disabled)
 
 The product is useful today as an **access‑log + presence** device: it recognises enrolled people, logs
-everyone seen, and shows it all on the dashboard. Adding the strike later is an app update to a fleet that's
-already in the field — which is exactly the property the rest of this tutorial exists to give you.
+everyone seen, and shows it all on the dashboard. The door seam is present but inert, so turning on a physical
+lock is a config change to a fleet that's already in the field — exactly the property the rest of this tutorial
+exists to give you.
 
 ## Where to go next
 

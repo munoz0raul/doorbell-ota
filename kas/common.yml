@@ -39,6 +39,12 @@ local_conf_header:
     FIO_OAUTH_API  = "http://demo-server.local:8080/oauth2"
     LMP_FACTORY_TAG = "main"
     DOORBELL_REG_TOKEN = ""
+    # The server's DNS name (its cert's DNSNAME). Devices reach the server by IP
+    # (sota.toml is IP-based), but the app-bundle's container-registry host is
+    # this name — so first-boot enroll pins it to the server IP in /etc/hosts
+    # when there's no LAN DNS/mDNS for it (docs/04). Override in kas/site.yml if
+    # your server uses a different name.
+    FIO_DNSNAME = "demo-server.local"
     IMAGE_INSTALL:append = " sudo"
 
   auto-register: |

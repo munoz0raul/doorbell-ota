@@ -21,12 +21,13 @@
 # After approval the device starts polling the gateway (:8443) automatically.
 set -euo pipefail
 
-SERVER=""; NAME="$(hostname)"; TAG="main"
+SERVER=""; NAME="$(hostname)"; TAG="main"; DNS_NAME="demo-server.local"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --server) SERVER="$2"; shift 2;;
-    --name)   NAME="$2";   shift 2;;
-    --tag)    TAG="$2";    shift 2;;
+    --server)   SERVER="$2";   shift 2;;
+    --name)     NAME="$2";     shift 2;;
+    --tag)      TAG="$2";      shift 2;;
+    --dns-name) DNS_NAME="$2"; shift 2;;
     -h|--help) grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
@@ -41,6 +42,27 @@ sudo fio-device-register \
   --oauth-api="${SERVER}/oauth2" \
   --name "${NAME}" \
   --tag  "${TAG}"
+
+# Make the server's DNS name resolvable for the app bundle. sota.toml is written
+# IP-based, but the app-bundle's container-registry host is the server's DNSNAME
+# (docs/04); on a LAN with no DNS/mDNS for that name the app install fails with
+# "lookup ${DNS_NAME}: no such host". If we reached the server by IP, pin the
+# name to that IP in /etc/hosts (idempotent; /etc survives OSTree merges).
+host="$(printf '%s' "$SERVER" | sed -e 's#^[a-z][a-z]*://##' -e 's#[:/].*$##')"
+if [ -n "$DNS_NAME" ] && [ "$host" != "$DNS_NAME" ]; then
+  case "$host" in
+    *[!0-9.]*) ip="$(getent hosts "$host" 2>/dev/null | awk '{print $1; exit}')" ;;
+    *)         ip="$host" ;;
+  esac
+  if [ -z "$ip" ]; then
+    echo "note: could not derive server IP for ${DNS_NAME}; skipping /etc/hosts alias"
+  elif getent hosts "$DNS_NAME" 2>/dev/null | grep -q "^${ip}[[:space:]]"; then
+    : # already maps correctly
+  else
+    echo "== mapping ${DNS_NAME} -> ${ip} in /etc/hosts =="
+    printf '%s\t%s\n' "$ip" "$DNS_NAME" | sudo tee -a /etc/hosts >/dev/null
+  fi
+fi
 
 cat <<EOF
 

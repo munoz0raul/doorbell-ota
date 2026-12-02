@@ -37,6 +37,32 @@ API_TOKEN="${API_TOKEN:-}"
 DEVICE_API="${DEVICE_API:-}"
 TAG="${TAG:-main}"
 HWID="${HWID:-}"
+DNSNAME="${DNSNAME:-demo-server.local}"
+
+# ensure_hosts_alias — pin the server's DNS name to its IP in /etc/hosts.
+# sota.toml is written IP-based, but the app-bundle's container-registry host is
+# the server's DNSNAME (docs/04). On a LAN with no DNS/mDNS for that name the app
+# install fails with "lookup <dnsname>: no such host". If we reach the server by
+# IP, map that name to the IP here (idempotent; /etc survives OSTree merges).
+ensure_hosts_alias() {
+    _api="$1"; _dns="$2"
+    [ -n "$_dns" ] || return 0
+    # host[:port] from http://host:port/path
+    _host=$(printf '%s' "$_api" | sed -e 's#^[a-z][a-z]*://##' -e 's#[:/].*$##')
+    [ -n "$_host" ] || return 0
+    [ "$_host" = "$_dns" ] && return 0          # reached by the same name already
+    # Derive an IP: the host itself if it's a bare IPv4, else resolve it.
+    case "$_host" in
+        *[!0-9.]*) _ip=$(getent hosts "$_host" 2>/dev/null | awk '{print $1; exit}') ;;
+        *)         _ip="$_host" ;;
+    esac
+    [ -n "$_ip" ] || { log "could not derive server IP for ${_dns}; skipping /etc/hosts alias"; return 0; }
+    if getent hosts "$_dns" 2>/dev/null | grep -q "^${_ip}[[:space:]]"; then
+        return 0                                 # already maps correctly
+    fi
+    log "mapping ${_dns} -> ${_ip} in /etc/hosts"
+    printf '%s\t%s\n' "$_ip" "$_dns" >> /etc/hosts
+}
 
 if [ -z "$API_TOKEN" ] || [ -z "$DEVICE_API" ] || [ "$DEVICE_API" = "$SENTINEL_API" ]; then
     log "no real token/server baked (sentinel); staying unprovisioned (enroll manually with fio-enroll.sh)"
@@ -58,6 +84,8 @@ set -- --api-token "$API_TOKEN" --device-api "$DEVICE_API" --name "$NAME" --tag 
 
 if "$reg" "$@"; then
     log "registered; cert + sota.toml written to /var/sota — aktualizr-lite can start"
+    # Make the app-bundle's registry hostname resolvable (see helper above).
+    ensure_hosts_alias "$DEVICE_API" "$DNSNAME"
     # Best-effort: drop the shared provisioning token from the running system so a
     # fielded device doesn't carry it at rest. NOTE: /etc is an OSTree 3-way merge,
     # so this file can reappear after an OS update — the real mitigation is to

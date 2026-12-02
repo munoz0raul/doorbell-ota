@@ -71,7 +71,7 @@ Two design choices make the two‑process split safe:
 Thumbnails are small JPEGs under `thumbs/`, capped to a 160 px long edge, named by a SHA‑1 of their key so
 re‑enrolling the same person overwrites rather than piles up.
 
-## Wiring the app to the sink (the only change to `doorbell.py`)
+## Wiring the app to the sink (applied automatically at build time)
 
 The dashboard needs the app to *record* what it decides. That's what `doorbell_sink.py` is for — and it's
 built to be the lowest‑risk possible change to the existing demo:
@@ -81,30 +81,32 @@ built to be the lowest‑risk possible change to the existing demo:
 - **every public call swallows its own exceptions** and degrades to a no‑op. If `/var/doorbell` is read‑only,
   the disk is full, or SQLite is busy, inference keeps running — the sink just stops recording.
 
-So the integration is **three lines** in `munoz0raul/dorbell`'s `doorbell.py`:
+Because the upstream app is cloned verbatim, you never hand‑edit it. [`apps/doorbell/wire_hooks.py`](../apps/doorbell/wire_hooks.py)
+injects the integration at **image build time** ([docs/02](02-app-container.md)) — three anchored, idempotent
+hooks into the cloned `doorbell.py`:
 
 ```python
-import doorbell_sink                                   # 1) top of the file, with the other imports
+import doorbell_sink                                   # 1) with the other imports (also imports door, docs/07)
 
-# 2) where the QR enrollment completes (you already have the name + the captured crop):
-doorbell_sink.record_enroll(name, source="qr", thumb_bgr=crop, ttl_seconds=120)
+# 2) right after the QR enrollment completes (the "[REG] Done — …" line):
+doorbell_sink.record_enroll(name, source="qr")
 
-# 3) where you decide unlock/deny for a recognized (or unknown) face each frame:
-doorbell_sink.record_detection(name, score, decision, thumb_bgr=face)
-#    name:     matched identity, or None for an unknown face
-#    score:    similarity 0..1 (or None)
-#    decision: "unlock" | "deny" | "enroll"
-#    face:     the BGR crop to thumbnail (only saved for unlock/enroll)
+# 3) at the access decision for a recognized (match) or unknown (None) face:
+_sim = getattr(primary, "rec_sim", None) if primary else None
+doorbell_sink.record_detection(match, _sim, _decision)   # _decision is "unlock" | "deny"
+door.actuate(_decision)                                  # door seam — no‑op unless enabled (docs/07)
 ```
 
 `record_detection` is **throttled per `(name, decision)` to once every 3 s**, so a 15 FPS (Frames Per Second)
 recognition loop produces a readable log instead of thousands of identical rows. You call it every frame; the
 sink decides what's worth keeping. `record_enroll` upserts by name and bumps `enroll_count`, so showing the
-QR again just refreshes the entry.
+QR again just refreshes the entry. (The sink's richer parameters — `thumb_bgr`, `ttl_seconds` — are optional;
+the wired hooks pass the minimal set, keeping the patch anchored to stable upstream lines.)
 
-> `doorbell_sink.py` is **baked into the `doorbell` image** (it's `COPY`‑ed next to `doorbell.py` in the
-> Dockerfile). The three lines above are the only edit to the upstream app. If you prefer not to touch
-> `doorbell.py` at all yet, the dashboard still works — it just shows the empty state until those calls land.
+> All three files (`doorbell_sink.py`, `door.py`, `wire_hooks.py`) are **baked into the `doorbell` image**, and
+> `wire_hooks.py` runs as a `RUN` step so the dashboard populates out of the box — no manual edit, nothing to
+> forget. If upstream `doorbell.py` ever drifts so an anchor no longer matches, the **build fails loudly** at
+> that step rather than shipping an app that silently records nothing.
 
 ## The server
 

@@ -162,4 +162,4 @@ Within one poll interval (~5 s) the board pulls the new containers and restarts 
 ## Where to go next
 
 - Put it all together from a blank board: [docs/08 · end‑to‑end runbook](08-end-to-end-runbook.md)
-- The physical door relay (deferred): [docs/07 · door hardware](07-door-hardware.md)
+- The physical door relay (seam ships, disabled): [docs/07 · door hardware](07-door-hardware.md)
