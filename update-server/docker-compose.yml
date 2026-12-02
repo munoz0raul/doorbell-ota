@@ -20,7 +20,11 @@ services:
         # Pin to a commit for reproducibility (see Dockerfile for why 0f94300 and
         # not `main`/a tag: it's the one that accepts large OS-Target uploads).
         UPDATE_SERVER_REF: ${UPDATE_SERVER_REF:-0f94300}
-        COMPOSEAPP_REF: ${COMPOSEAPP_REF:-main}
+        # Pin composeapp too (not `main`): the Dockerfile patches a specific line
+        # of resolver.go to let composectl reach the localhost scratch registry
+        # over HTTP, so the target must be a fixed commit. fbf4a64 = main HEAD on
+        # 2026-12-01.
+        COMPOSEAPP_REF: ${COMPOSEAPP_REF:-fbf4a6416f9d94d44ca6ba5fd90da38c99cdcc02}
     image: doorbell-ota/fioserver:local
     restart: unless-stopped
     command: >

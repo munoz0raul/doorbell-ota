@@ -42,10 +42,30 @@ RUN CGO_ENABLED=1 go build -o /out/fioserver github.com/foundriesio/update-serve
 # only (install/run/pull/ps) and release-app.sh dies with
 # `unknown command "publish" for "composectl"`. Build WITH the tag.
 ARG COMPOSEAPP_REPO=https://github.com/foundriesio/composeapp
-ARG COMPOSEAPP_REF=main
+# Pin a concrete commit, not `main`: the localhost-registry patch below rewrites a
+# specific line of pkg/compose/resolver.go, so the target must be stable (and a
+# cached clone layer would silently pin a stale `main` anyway). fbf4a64 = composeapp
+# main HEAD on 2026-12-01.
+ARG COMPOSEAPP_REF=fbf4a6416f9d94d44ca6ba5fd90da38c99cdcc02
 RUN git clone "$COMPOSEAPP_REPO" /composeapp && \
     git -C /composeapp checkout "$COMPOSEAPP_REF"
 WORKDIR /composeapp
+# composectl's PULL path builds its registry resolver with
+# docker.ConfigureDefaultRegistries() and no plain-HTTP option (pkg/compose/
+# resolver.go). Unlike the docker daemon and buildx — which auto-treat localhost as
+# an insecure (HTTP) registry — containerd's resolver dials every host over HTTPS,
+# so `composectl pull` from the localhost:5000 scratch registry dies with
+# `http: server gave HTTP response to HTTPS client`. (publish works only because it
+# resolves images through docker's own registry service, which DOES auto-mark
+# localhost insecure.) Wire the canonical containerd knob
+# docker.WithPlainHTTP(docker.MatchLocalhost) — shipped in containerd v1.7.15, which
+# composeapp already depends on — so pull treats localhost exactly like the rest of
+# the toolchain. This only ever affects loopback; the scratch registry is
+# build-box-local and never device-facing. The grep asserts the patch landed, so a
+# future ref bump that moves the line fails the build loudly instead of silently
+# reverting to HTTPS.
+RUN sed -i 's|\(\s*\)docker\.WithClient(client),|\1docker.WithClient(client),\n\1docker.WithPlainHTTP(docker.MatchLocalhost),|' pkg/compose/resolver.go && \
+    grep -q "docker.WithPlainHTTP(docker.MatchLocalhost)" pkg/compose/resolver.go
 RUN CGO_ENABLED=0 go build -tags publish -o /out/composectl ./cmd/composectl
 
 FROM debian:bookworm-slim
