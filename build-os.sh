@@ -71,8 +71,18 @@ else
     kas_arg="${kasfile}"
 fi
 
+# Per-box overlay (gitignored): real update-server address + zero-touch
+# registration token (see kas/site.yml.example, docs/04). Appended LAST so its
+# `=` assignments override the sentinels in kas/common.yml. Absent => the image
+# falls back to manual fio-enroll.sh; the build still works.
+site_overlay="${SITE_OVERLAY:-kas/site.yml}"
+if [ -f "$site_overlay" ]; then
+    kas_arg="${kas_arg}:${site_overlay}"
+fi
+
 echo "== doorbell OS build =="
 echo "   kas:     ${kas_arg}"
+echo "   site:    $( [ -f "$site_overlay" ] && echo "${site_overlay} (zero-touch enroll)" || echo "<none> (manual enroll)" )"
 echo "   target:  ${target:-<from kas>}"
 echo "   dl:      ${dl_dir}"
 echo "   sstate:  ${sstate_dir}"

@@ -127,28 +127,66 @@ docker compose logs -f fioserver     # watch it come up on :8080 and :8443
 
 Open `http://<DNSNAME>:8080/`, log in `admin:admin`, **change the password**.
 
-Now enroll a board. The QLI image from [docs/03](03-build-and-release.md) ships
-`fio-device-register` (from meta‑foundries). SSH to the board and run the helper:
+Now get your first board registered. Registration just means: the device generates a key + CSR, the server
+**signs it** and hands back a minted client cert + `root.crt` + a ready `sota.toml` (auto‑pointed at your
+gateway — `tls.server`, `uptane.repo_server`, `pacman.ostree_server`, `pacman.compose_apps_proxy` all set,
+**no hand‑editing**), and the device drops those into `/var/sota` and starts polling every ~5 s
+([docs/02](02-app-container.md)'s polling override set that cadence). The **`--tag`** (`main`) decides which
+Targets the device is eligible for — a device only pulls Targets carrying its tag.
+
+The server's registration endpoint (`POST /v1/devices`) has **two** ways in. Pick one.
+
+### 3a — Zero‑touch self‑enroll (recommended for a product)
+
+This is the "flash it, power it on, it appears in your fleet — no human touches it" path. It's how a real
+product provisions in the field, and it's the update‑server's **native** model: `POST /v1/devices`
+authorized by a **registration token** registers a device directly, with no approval step.
+
+You already turned this on at build time if you filled in `kas/site.yml` ([docs/03](03-build-and-release.md)).
+The three moving parts:
+
+1. **Mint a registration token.** In the UI (`http://<DNSNAME>:8080/`) → admin → **API tokens**, create a
+   token scoped to **device creation** (not your full admin token). Copy it once — you can't read it again.
+2. **Bake it into the image.** On the build box, `cp kas/site.yml.example kas/site.yml` and set your real
+   `FIO_DEVICE_API` (`http://<DNSNAME>:8080/v1/devices`) and `DOORBELL_REG_TOKEN = "<the token>"`.
+   `kas/site.yml` is **gitignored** — the token never enters git. Rebuild and flash
+   ([docs/08](08-end-to-end-runbook.md)).
+3. **Power the board on.** The `doorbell-auto-register` first‑boot service (in `meta-doorbell`) sees there's
+   no `/var/sota/sota.toml`, reads the baked token, calls `fio-device-register --api-token …`, and the device
+   is enrolled before `aktualizr-lite` even starts. It then removes the token file from the running system and
+   never fires again. Watch it land:
+
+   ```bash
+   scripts/fiocli.sh devices list          # the board shows up on its own
+   ```
+
+> **The credential, and how to keep it safe.** `DOORBELL_REG_TOKEN` is a **shared** secret baked into the
+> image — the deliberate trade for zero‑touch. Two rules make that safe, and the tutorial treats them as part
+> of the procedure, not an afterthought:
+> - **Scope it narrow.** A device‑creation token can enroll devices and nothing else. Never bake your admin
+>   token.
+> - **Revoke it when you're done provisioning** (admin → API tokens → revoke), or rotate it per production
+>   batch. After revocation the baked token is dead weight — already‑enrolled devices keep their own minted
+>   mTLS certs and are unaffected. This is the single most important habit: a leaked image with a **revoked**
+>   token can register nothing.
+
+### 3b — Manual enroll (one board, or no token baked)
+
+If you didn't bake a token (a plain build of this repo, or you just want to bring up one board by hand), the
+image falls back to the interactive flow. SSH to the board and run the helper:
 
 ```bash
 # on the board (no server host is hard-coded in git — you pass it):
 ./scripts/fio-enroll.sh --server http://doorbell-ota.lan:8080 --name front-door --tag main
 ```
 
-It generates a device key + CSR, POSTs the CSR to `/v1/devices`, and writes the **minted client cert +
-`root.crt` + a ready `sota.toml`** into `/var/sota`. That `sota.toml` is auto‑pointed at your gateway
-(`tls.server`, `uptane.repo_server`, `pacman.ostree_server`, `pacman.compose_apps_proxy` all set) — **no
-hand‑editing**. The device will poll every ~5 s once approved ([docs/02](02-app-container.md)'s polling
-override set that cadence).
-
-It prints a **user code**. Approve it once:
+It prints a **user code**; approve it once:
 
 - **Web:** `http://<DNSNAME>:8080/` → Devices → approve, **or**
 - **CLI** on the box (Part 4): `scripts/fiocli.sh devices approve <user-code>`
 
-The **`--tag`** decides which Targets this device is eligible for — docs/05 uploads Targets under a tag
-(`main`), and a device only pulls Targets matching its tag. Enroll each additional IQ‑9075 the same way with
-its own `--name`.
+Same end state as 3a — a minted cert + `sota.toml` in `/var/sota` — just with a human in the loop. Enroll each
+additional IQ‑9075 the same way with its own `--name`.
 
 ---
 
@@ -181,7 +219,9 @@ admin → API tokens, or omit `--token` for the interactive device flow.)
 | Device enrolls but never pulls | Gateway `:8443` unreachable, or wrong port baked into `sota.toml` | Confirm `:8443` is open from the board; the port must have been set before enrollment |
 | `fiocli` 401 / forbidden | Not logged in, or token lacks scope | `scripts/fio-login.sh --token <API_TOKEN>` again; the admin user holds the needed scopes |
 | Web UI assets missing/broken | git‑lfs content not pulled when building the image | The Dockerfile runs `git lfs pull`; rebuild with `docker compose build --no-cache fioserver` |
-| Device shows pending forever | User code never approved | Approve via UI or `scripts/fiocli.sh devices approve <code>` |
+| Device shows pending forever | User code never approved (manual flow, 3b) | Approve via UI or `scripts/fiocli.sh devices approve <code>` |
+| Zero‑touch board never registers | No real token baked (sentinel), or `FIO_DEVICE_API` unreachable from the board | `journalctl -u doorbell-auto-register` on the board; confirm `kas/site.yml` had a real token + server at build; confirm the board can reach `:8080` |
+| Zero‑touch: `401/403` in the auto‑register log | Token revoked, wrong, or lacks device‑create scope | Mint a fresh device‑scope token (3a), rebuild/reflash, or enroll that board manually (3b) |
 
 ## Where to go next
 

@@ -109,6 +109,24 @@ scripts/fio-login.sh --token <API_TOKEN>
 For ad‑hoc queries afterward (`devices list`, `updates tail`, manual rollouts), use `scripts/fiocli.sh` —
 a thin passthrough to the in‑container `fiocli` with that same context.
 
+### 1.5 The per‑box overlay — real server address + zero‑touch token (optional)
+
+The committed `kas/` points the image at a **sentinel** server (`demo-server.local`) and bakes **no**
+registration token — so a plain clone builds an image that can't phone home. To bake in your real server and
+turn on **zero‑touch self‑enroll** (board flashes, powers on, registers itself — [docs/04 §3a](04-update-server-hosting-and-keys.md)),
+drop a per‑box overlay next to the kas files:
+
+```bash
+cp kas/site.yml.example kas/site.yml      # kas/site.yml is gitignored
+# edit kas/site.yml:  FIO_DEVICE_API = http://<your-DNSNAME>:8080/v1/devices
+#                     DOORBELL_REG_TOKEN = <a device-scope token from the UI>
+```
+
+`build-os.sh` auto‑appends `kas/site.yml` to the build **after** `kas/common.yml`, so its values override the
+sentinels — and because the file is gitignored, the token never enters git. Skip this file entirely and the
+build still works; the image just falls back to the manual enroll in [docs/04 §3b](04-update-server-hosting-and-keys.md).
+**Revoke the token once your fleet is provisioned** (docs/04) — that's what keeps a baked‑in credential safe.
+
 ---
 
 ## Part 2 — The two release lanes

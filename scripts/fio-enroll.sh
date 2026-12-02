@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# fio-enroll.sh — enroll THIS device with your self-hosted update-server.
+# fio-enroll.sh — MANUALLY enroll THIS device with your self-hosted update-server.
+#
+# This is the one-off / fallback path. A production image bakes a registration
+# token (kas/site.yml, docs/03 §1.5) and SELF-ENROLLS on first boot via the
+# doorbell-auto-register service — no human, no user code (docs/04 §3a). Use this
+# script when no token was baked, or to bring up a single board by hand.
 #
 # Run it ON the board (over SSH). It calls fio-device-register (shipped by
 # meta-foundries in the QLI image from docs/03), which:

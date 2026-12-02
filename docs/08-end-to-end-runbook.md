@@ -13,8 +13,8 @@
  [A] one-time infra          [B] per-device provision    [C] everyday: ship an update
  ─────────────────           ───────────────────────     ───────────────────────────
  one box: docker + caches    build + flash the OS         edit model/app → git push
- fioserver + key ceremony    enroll + approve             git pull → run a release script
- fiocli login                first boot, apps running     --rollout → device pulls (no reboot)
+ fioserver + key ceremony    self-enroll on first boot    git pull → run a release script
+ fiocli login + site.yml     first boot, apps running     --rollout → device pulls (no reboot)
 ```
 
 The model, in one line: **`git push` is source control; a release is a deliberate script you run on the
@@ -81,6 +81,15 @@ LAN and reachable over SSH.
 
 ### B2. Enroll the board — [docs/04](04-update-server-hosting-and-keys.md) Part 3
 
+**Zero‑touch (if you baked a token in `kas/site.yml`, docs/03 §1.5):** nothing to do here. The board
+registers itself on first boot — just watch it appear:
+
+```bash
+scripts/fiocli.sh devices list          # the board shows up on its own, no approval
+```
+
+**Manual (no token baked):** enroll it by hand over SSH:
+
 ```bash
 # ON the board (over SSH). No server host is hard-coded — you pass the one from A2's .env.
 # --server is the :8080 UI/API port; the :8443 gateway is baked into the sota.toml it writes.
@@ -89,8 +98,8 @@ LAN and reachable over SSH.
 scripts/fiocli.sh devices approve <user-code>
 ```
 
-The device now holds its mTLS cert and a ready `sota.toml`, polls the gateway every ~5 s, and pulls the
-Target you published in B1.
+Either way the device ends up holding its mTLS cert and a ready `sota.toml`, polls the gateway every ~5 s,
+and pulls the Target you published in B1.
 
 ### B3. Pre‑stage the per‑device bits the image doesn't carry — [docs/02](02-app-container.md)
 

@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siemens/kas/master/kas/schema-kas.json
+#
+# kas/site.yml — PER-BOX build overlay (TEMPLATE). Copy to kas/site.yml, which is
+# gitignored, and fill in. This is how the REAL update-server address and the
+# zero-touch registration token reach the build WITHOUT ever entering git.
+#
+#   cp kas/site.yml.example kas/site.yml
+#   # then edit kas/site.yml with your real server + a minted token (below)
+#
+# build-os.sh / release-os.sh append kas/site.yml to the kas config automatically
+# when it exists, AFTER kas/common.yml, so these `=` assignments override the
+# sentinels there. Omit the file entirely and the image falls back to manual
+# fio-enroll.sh (docs/04) — nothing here is required to merely build the repo.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# SECURITY. DOORBELL_REG_TOKEN is a SHARED provisioning credential and it gets
+# baked into the image. Treat it like a key:
+#   • Mint a NARROW, device-create-only token in the update-server UI
+#     (admin → API tokens) — not your admin token.
+#   • REVOKE it once your fleet is provisioned (or rotate per batch). Anyone with
+#     this token, or a copy of a flashed image, can register devices to your
+#     server until you revoke it.
+#   • kas/site.yml is gitignored. Keep it that way. Never paste the token into a
+#     committed file, a commit message, or an issue.
+# ─────────────────────────────────────────────────────────────────────────────
+
+header:
+  version: 14
+
+local_conf_header:
+  site: |
+    # The address devices dial for registration (docs/04 §Part 1). Must match the
+    # DNSNAME/IP burned into the server's cert and be resolvable on the device LAN.
+    FIO_DEVICE_API = "http://REPLACE-ME.lan:8080/v1/devices"
+    FIO_OAUTH_API  = "http://REPLACE-ME.lan:8080/oauth2"
+
+    # Registration token minted in the update-server UI (admin → API tokens).
+    # Empty or left as the placeholder => auto-register stays inert.
+    DOORBELL_REG_TOKEN = "REPLACE-WITH-MINTED-DEVICE-TOKEN"

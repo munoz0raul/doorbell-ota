@@ -46,6 +46,17 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
 7. **Door hardware is a stubbed, specified hook** ([docs/07](docs/07-door-hardware.md)) — you said you'd
    do it later. The "unlock" decision is surfaced as an event the relay driver will later consume.
 
+8. **Zero‑touch self‑enroll via a baked, revocable registration token** (reverses an earlier manual‑only
+   stance). The self‑hosted update‑server's `POST /v1/devices` natively accepts a **token‑authorized**
+   registration with **no approval step** — the user‑code approval is merely the *interactive* option. So a
+   production image bakes a device‑scope registration token and self‑enrolls on first boot
+   (`meta-doorbell/recipes-sota/doorbell-auto-register`, [docs/04 §3a](docs/04-update-server-hosting-and-keys.md)).
+   The token stays out of git: `kas/common.yml` ships a **sentinel**, and the real token + server address are
+   injected at build time by the gitignored `kas/site.yml` overlay (`kas/site.yml.example` is the template).
+   The security trade (a shared credential in the image) is bounded by **narrow scope + revoke‑after‑provision**,
+   documented as part of the procedure. Manual `fio-enroll.sh` remains the fallback for a build with no token
+   baked ([docs/04 §3b](docs/04-update-server-hosting-and-keys.md)).
+
 ## Open questions for you
 
 1. ~~**QLI + aktualizr‑lite, or LmP?**~~ **Resolved: QLI + aktualizr‑lite** (QLI 2.1.1, `meta-qcom` series
@@ -86,8 +97,10 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
 1. [ ] **Validate the release lane on the box** — `release-os.sh --dry-run`, then a real OS Target, then
        `release-app.sh` for the apps. Proves docs 03 + 05 end to end on the server side. *(next up — this is
        the "test" step.)*
-2. [ ] **Flash a board + auto‑register** — flash the `*.qcomflash.tar.gz`, run `fio-enroll.sh`, approve it,
-       and see the device appear in the update‑server. Proves docs 04 Part 3 + docs 08 Phase B.
+2. [ ] **Flash a board + self‑enroll (zero‑touch)** — bake a device‑scope token into `kas/site.yml`, flash
+       the `*.qcomflash.tar.gz`, power on, and watch the board appear in the update‑server with **no human
+       step** (`doorbell-auto-register` first‑boot service). Manual `fio-enroll.sh` is the fallback. Proves
+       docs 04 Part 3 + docs 08 Phase B.
 3. [ ] **Change the Yocto build → watch the OS update land** — a visible OS change, `release-os.sh --rollout`,
        device reboots into it. Proves docs 05 Part 2.
 4. [ ] **Change a Docker app → watch the app update land (no reboot)** — bump a visible string / model,

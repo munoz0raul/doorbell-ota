@@ -28,10 +28,24 @@ local_conf_header:
   fio: |
     # Point devices at your self-hosted update-server (docs/04). Devices register
     # with LMP_FACTORY_TAG and take only Targets carrying it.
+    #
+    # These are SENTINELS: the committed repo must never ship a working endpoint
+    # or token. On the build box, kas/site.yml (gitignored, included AFTER this
+    # file so its `=` wins) re-assigns FIO_DEVICE_API + DOORBELL_REG_TOKEN to the
+    # real server and a minted registration token — that is what turns on
+    # zero-touch self-enroll (docs/04). Leave them as-is and the image falls back
+    # to manual fio-enroll.sh.
     FIO_DEVICE_API = "http://demo-server.local:8080/v1/devices"
     FIO_OAUTH_API  = "http://demo-server.local:8080/oauth2"
     LMP_FACTORY_TAG = "main"
+    DOORBELL_REG_TOKEN = ""
     IMAGE_INSTALL:append = " sudo"
+
+  auto-register: |
+    # First-boot zero-touch registration with your update-server. Inert unless a
+    # real DOORBELL_REG_TOKEN + FIO_DEVICE_API are injected via kas/site.yml — so
+    # a plain build of this repo produces an image that waits for manual enroll.
+    IMAGE_INSTALL:append = " doorbell-auto-register"
 
   hostname: |
     # Unique hostname <machine>-<SoC serial> so each device is addressable and

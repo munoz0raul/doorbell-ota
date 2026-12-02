@@ -1,0 +1,19 @@
+[Unit]
+Description=Doorbell zero-touch registration with the update-server
+Documentation=man:doorbell-auto-register
+# Register BEFORE the SOTA client tries to run — it needs the minted sota.toml.
+Before=aktualizr-lite.service
+# Needs the network up and a sane-enough clock (mTLS to the gateway follows).
+After=network-online.target time-sync.target
+Wants=network-online.target
+# Only ever run while unprovisioned. Once fio-device-register writes sota.toml
+# this condition is false and the service never fires again.
+ConditionPathExists=!/var/sota/sota.toml
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/doorbell-auto-register
+
+[Install]
+WantedBy=multi-user.target

@@ -41,6 +41,12 @@ client.pem
 pkey.pem
 root.crt
 
+# Per-box build overlay: the REAL update-server address + the zero-touch
+# registration token, injected into the image at build time (docs/04). It
+# carries a shared provisioning credential — never commit it. The committed
+# template is kas/site.yml.example.
+kas/site.yml
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Build + model artifacts (large / regenerated)
 # ─────────────────────────────────────────────────────────────────────────────
