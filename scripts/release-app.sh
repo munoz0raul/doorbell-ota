@@ -114,6 +114,15 @@ run rm -rf "$STAGE"; run mkdir -p "$APPS_STORE"
 #       flow the reference build-apps.sh uses), so the tag resolves to a single
 #       clean arm64 image manifest.
 #
+#   (c) composectl publish only accepts Docker-schema2 manifests — its type switch
+#       (publish.go: `case *schema2.DeserializedManifest` / manifestlist, else
+#       `Unexpected manifest`) rejects an OCI image manifest
+#       (application/vnd.oci.image.manifest.v1+json), which is what buildx's
+#       registry exporter pushes by default. We force Docker media types on the
+#       registry push with `oci-mediatypes=false`. (The separate type=oci export to
+#       APPS_STORE stays OCI — that's the local bundle layout, not what publish
+#       resolves against.)
+#
 # We stage only docker-compose.yml — the rest of the app dir is build context
 # (Dockerfile, sources, __pycache__) baked into the image, and the bundle ships to
 # every device on each OTA, so it must stay lean. The rewritten host/tag is a
@@ -136,7 +145,7 @@ release_app() {
     --provenance=false --sbom=false \
     -t "$img" "$@" \
     --metadata-file "${STAGE}/${name}.meta.json" \
-    --output "type=registry,registry.insecure=true" \
+    --output "type=registry,registry.insecure=true,oci-mediatypes=false" \
     --output "type=oci,dest=${APPS_STORE},tar=false" \
     "$ctx"
 
