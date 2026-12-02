@@ -66,15 +66,31 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
 
 ## What's done vs. pending in this repo
 
+**Done**
+
 - [x] Repo scaffold, README, strict `.gitignore`, this file
-- [x] Docs 00–08 written
+- [x] Docs 00–08 written, reconciled to the release‑script model, and (docs 03/04) annotated with the
+      proven QLI 2.1.1 known‑good versions + the exact fixes the first real build needed
 - [x] `apps/doorbell` compose app (adapted from the workshop's proven one)
 - [x] `apps/doorbell-web` dashboard (runs standalone against seeded data; verified rendering)
-- [x] `update-server/` compose + key‑ceremony scripts (image now also carries `fiocli` + `composectl`)
+- [x] `update-server/` compose + key‑ceremony scripts; image carries `fioserver` + `fiocli` + `composectl`,
+      pinned past upstream drift (Go 1.27 / `cmd/cli` / removed init flags)
 - [x] Release lane: `scripts/release-os.sh`, `release-app.sh`, `fio-login.sh`, `fiocli.sh`, `lib-release.sh`
       (replaced the GitHub Actions workflows, which were removed)
-- [x] First green QLI 2.1.1 OS build on the box (ostree_repo + `*.qcomflash.tar.gz` produced)
-- [ ] Validate the release lane on the box (`release-os.sh --dry-run`, then a real OS + app Target)
-- [ ] Wire `doorbell_sink.py` into `doorbell.py` (3‑line hook — left for your review, see docs/06)
-- [ ] First real end‑to‑end run on hardware (board enrolled + pulling a Target)
-- [ ] Door relay/GPIO driver (deferred by you)
+- [x] One build+release box provisioned (docker / ostree / tmux, shared `~/yocto` caches)
+- [x] `fioserver` running on the box with the key ceremony done
+- [x] First green QLI 2.1.1 OS build on the box (`ostree_repo/` + `*.qcomflash.tar.gz`, commit `f2a8f6f9…`)
+
+**Roadmap to conclude the tutorial** (each item is a thing a reader must be able to reproduce)
+
+1. [ ] **Validate the release lane on the box** — `release-os.sh --dry-run`, then a real OS Target, then
+       `release-app.sh` for the apps. Proves docs 03 + 05 end to end on the server side. *(next up — this is
+       the "test" step.)*
+2. [ ] **Flash a board + auto‑register** — flash the `*.qcomflash.tar.gz`, run `fio-enroll.sh`, approve it,
+       and see the device appear in the update‑server. Proves docs 04 Part 3 + docs 08 Phase B.
+3. [ ] **Change the Yocto build → watch the OS update land** — a visible OS change, `release-os.sh --rollout`,
+       device reboots into it. Proves docs 05 Part 2.
+4. [ ] **Change a Docker app → watch the app update land (no reboot)** — bump a visible string / model,
+       `release-app.sh --rollout`, containers swap in seconds. Proves docs 05 Part 1 — the payoff.
+5. [ ] **Wire `doorbell_sink.py` into `doorbell.py`** (3‑line hook — left for your review, see docs/06).
+6. [ ] **Door relay / GPIO driver** (deferred by you — docs/07).

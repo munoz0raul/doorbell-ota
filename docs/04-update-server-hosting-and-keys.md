@@ -73,9 +73,13 @@ as a one‑shot container writing into the persistent `datadir` volume. Under th
 
 ```
 fioserver --datadir=/var/local/datadir devserver-init \
-    --dnsname <your-name> [--ip <your-ip>] \
-    --tlsexpirydays 3650 --caexpirydays 7300
+    --dnsname <your-name> [--ip <your-ip>] [--admin-password <pw>]
 ```
+
+> **Version note (from the first real build).** Current `fioserver` `devserver-init` takes **only**
+> `--dnsname` / `--ip` / `--admin-password`. Older trees also had `--tlsexpirydays` / `--caexpirydays`; upstream
+> **removed** them, so don't pass them. `devserver-init.sh` already uses the right set — this is just so you
+> recognise the flags if you read an older guide.
 
 What it creates in the datadir:
 
@@ -83,10 +87,22 @@ What it creates in the datadir:
 |---|---|---|
 | **TUF root + signing keys** | Sign every Target. A device rejects anything not signed by these. | Leaked → attacker can forge updates. Lost → you can't publish updates. |
 | **mTLS PKI root + device CA** | Mint each device's client cert; authenticate the gateway to devices. | Leaked → attacker can impersonate server *or* devices. Lost → can't enroll new devices. |
-| **`admin:admin` user** | Web UI / API login. | **Change it immediately** in the UI. |
+| **`admin:admin` user** | Web UI / API login. | **Change it immediately** in the UI (or seed your own with `ADMIN_PASSWORD` in `.env`). |
 
-Cert lifetimes are in days: server TLS defaults to 365 (we set 3650 so a demo server doesn't silently expire),
-the root/device CA to 7300 (~20 years, so you aren't re‑issuing device identities yearly). Override via `.env`.
+### What the `fioserver` image is built from (and the drift we pinned past)
+
+The image is built from source ([`update-server/Dockerfile`](../update-server/Dockerfile)) so you can audit the
+binary that holds your keys. Upstream moves, and the first real build had to pin past three things — all
+already handled in the Dockerfile, noted here so a future rebuild makes sense:
+
+| Pin | Why |
+|---|---|
+| build base `golang:1.27-bookworm` + `GOTOOLCHAIN=auto` | `update-server`'s `go.mod` now needs Go ≥ 1.27.3; a 1.22 base fails. `auto` lets Go fetch the exact toolchain the module asks for if upstream bumps again. |
+| admin CLI built from `cmd/cli` (installed as `fiocli`) | upstream renamed it from `cmd/fiocli` → `cmd/cli`. The release scripts still call it `fiocli`. |
+| `composectl` from `foundriesio/composeapp` + `skopeo` in the runtime | `release-app.sh` uses `composectl` to bundle app content *into* a Target (so devices never pull from a registry); `skopeo` backs its registry copies. |
+
+Pin `UPDATE_SERVER_REF` / `COMPOSEAPP_REF` in `.env` to a release tag for a fully reproducible server (they
+default to `main`).
 
 ### Back up the datadir — now, and after every enrollment
 

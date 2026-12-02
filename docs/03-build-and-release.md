@@ -184,6 +184,70 @@ checklist.
 
 ---
 
+## Part 4 — Known‑good versions, and what the first real build taught us
+
+**You do not need any of this to build *this* repo** — every fix below is already applied in the committed
+`kas/`, `meta-doorbell/`, and `update-server/` files, and a clean `scripts/release-os.sh` produces a green
+build. This section is the **map for when you retarget** — a newer QLI, a different board, or an upstream
+layer that moved under you. These are the exact landmines the first real IQ‑9075 build hit, in the order it
+hit them.
+
+### Known‑good versions (the triad that must agree)
+
+| Piece | Pinned to | Where |
+|---|---|---|
+| QLI / `meta-qcom` | series **`wrynose`** (QLI 2.1.1), exact commits from the layer's own `ci/base.lock.yml` | `kas/iq-9075-evk.yml` |
+| `kas-container` | **5.4** | `build-os.sh` (`KAS_CONTAINER_VERSION`) |
+| Image recipe | **`qcom-multimedia-image`** | `kas/iq-9075-evk.yml` (`target:`) |
+| Machine / HW‑id | **`iq-9075-evk`** (QCS9075, HTP v73) | `kas/iq-9075-evk.yml` |
+
+First green build: **2026‑11‑30**, bitbake parsed 3937 recipes with 0 errors (~15,465 tasks), producing the
+`*.qcomflash.tar.gz`, `*.ostreecommit.tar.xz`, and `ostree_repo/` under
+`build/work/build/tmp/deploy/images/iq-9075-evk/`.
+
+### The kas‑parse fixes (so bitbake even starts)
+
+`kas` 5.x is strict about how repos are pinned, and QLI's layers self‑pin their siblings — so a few things
+that *look* right fail:
+
+- **Pin with `branch: wrynose`, never `refspec:` and never a `tag:`.** `refspec:` is legacy and errors the
+  moment any included `ci/*.yml` uses the new‑style `branch:`. A top‑level `tag:`/`commit:` on `meta-qcom`
+  collides with the branch its own includes pin → *"Both tag X and branch wrynose cannot be specified."* The
+  exact commits still come from the included lock — the branch is just the handle.
+- **Do not disable `meta-ai`.** `qcom-distro` has a hard `LAYERDEPENDS` on `ai`; dropping the layer aborts
+  parsing. (Enabling it does *not* bloat the rootfs — nothing lands unless `IMAGE_INSTALL` asks.)
+- **`meta-doorbell/conf/layer.conf` must list `wrynose` in `LAYERSERIES_COMPAT`** or your own layer is
+  silently skipped and your recipes never appear.
+- **The Docker engine recipe is `docker-moby`, not `docker-ce`** (which doesn't exist here →
+  *"Nothing RPROVIDES 'docker-ce'"*). `common.yml` appends `docker-moby docker-compose`.
+- **`lmp-auto-hostname` is vendored by `meta-doorbell`**, not provided by QLI base — that's why
+  `common.yml`'s `IMAGE_INSTALL:append` for it resolves.
+
+### The `do_rootfs` / `do_install` fixes (so the compile finishes)
+
+These surfaced only once bitbake actually built — the kind of thing that passes parse and fails three hours
+in:
+
+- **Scarthgap `UNPACKDIR` split.** A recipe with `SRC_URI = "file://…"` must install from `${UNPACKDIR}`
+  (`= ${WORKDIR}/sources`), **not** `${WORKDIR}`, or `do_install` dies with *"cannot stat"*. Fixed in
+  `doorbell-polling.bb`.
+- **Don't pin static GIDs.** Forcing `wayland`/`render` GIDs with `useradd-staticids` collided with the
+  dynamically‑allocated `dmaheap` group and killed `weston-init`'s scriptlet in `do_rootfs`. We removed it —
+  `apps/doorbell/start.sh` matches each device‑node GID (Group ID) **at runtime** ([docs/02](02-app-container.md)),
+  so host GIDs needn't be stable.
+- **`gtk+3-native` wrapper perms (exit 126).** The `update_gtk_icon_cache` postinstall fails with
+  *"Permission denied"* because the native wrapper's `.real` binaries land mode `0644` in the sstate. Fixed in
+  `meta-doorbell/recipes-gnome/gtk+/gtk+3_%.bbappend` with a `SYSROOT_PREPROCESS_FUNCS` that `chmod`s them to
+  `0755` so correct perms bake into the native sstate.
+- OSTree emits benign `WARNING`s that `var/lib` and `home` aren't preserved (only `/usr` is) — **expected**,
+  not errors.
+
+> **Rule of thumb when you retarget:** parse errors are almost always the kas‑ref or layer‑compat rules above;
+> three‑hours‑in failures are almost always a `WORKDIR`/`UNPACKDIR` or sstate‑perms detail. Knowing which
+> bucket you're in tells you where to look.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |

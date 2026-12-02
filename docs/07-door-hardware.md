@@ -1,8 +1,8 @@
 # 07 · Door hardware — the physical relay (deferred)
 
 > Status: **deferred stub.** Everything else in this tutorial — AI on the NPU, the container, the dashboard,
-> CI, OTA — is complete and runnable without any door attached. This chapter is the one piece left for later,
-> documented here so the seam is clean when you pick it up.
+> the build + release lane, OTA — is complete and runnable without any door attached. This chapter is the one
+> piece left for later, documented here so the seam is clean when you pick it up.
 
 Today the app makes a **decision** (`unlock` / `deny`) and surfaces it: the on‑screen overlay (green/red), the
 dashboard detection log ([docs/06](06-device-webserver.md)), and the `doorbell_sink.record_detection(...,
