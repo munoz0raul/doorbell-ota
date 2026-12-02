@@ -1,39 +1,57 @@
 #!/bin/bash
 # Doorbell OTA entrypoint. Runs as root inside a privileged container, then drops
 # to the Weston UID to draw on screen. Does four things the static compose cannot:
-#   1. Find the board DSP cdsp dir and symlink it to /usr/lib/dsp/cdsp (the path
-#      the in-container FastRPC lib probes for the shell + QNN skel). Needs root.
+#   1. Find the board FastRPC shell and symlink its dir to /usr/lib/dsp/cdsp (the
+#      hardcoded path the in-container FastRPC lib probes for the shell). Needs root.
 #   2. Set DOORBELL_SOC_TAG=qcs9075 so doorbell.py loads the IQ-9075 (HTP v73)
-#      context binary. This is an IQ-9075-only product; it warns if the board's
-#      HTP skel isn't v73.
+#      context binary. This is an IQ-9075-only product.
 #   3. Prepare the shared product-state dir (/var/doorbell) so the dashboard can
 #      read the roster + detection log the app writes.
 #   4. Drop to the Weston UID (gosu) so Weston's UID-based XWayland auth lets the
 #      OpenCV window draw. Falls back to Xvfb (view appears nowhere) if no Weston.
 set -euo pipefail
 
-# --- 1 + 2: DSP skel detection + /usr/lib/dsp/cdsp symlink + SoC tag ----------
+# --- 1 + 2: FastRPC shell detection + /usr/lib/dsp/cdsp symlink + SoC tag ------
 # IQ-9075-only product: the context binary is always the HTP v73 (qcs9075) pair.
+#
+# What the container needs from the board is the FastRPC *shell*
+# (fastrpc_shell_unsigned_3) — the stub the kernel fastrpc driver loads to spawn
+# the cDSP user-PD. The QNN HTP *skel* (libQnnHtpV73Skel.so) does NOT live on the
+# board: it ships inside the qai-appbuilder wheel, and qai-appbuilder points
+# ADSP_LIBRARY_PATH at its own bundled copy. So this script must NOT set
+# ADSP_LIBRARY_PATH — doing so overrides the wheel's correct skel path and the
+# HTP fails to load (my notes: qai-appbuilder only sets its own path when the var
+# is unset).
+#
+# BUG THIS FIXES: the old search also required a libQnnHtpV*Skel.so *beside* the
+# shell. No board ships one there, so the search always failed, the symlink below
+# was never created, and the in-container FastRPC lib could not find the shell
+# (the /sys devicetree 'model' node it reads to derive the board DSP dir is absent
+# in a container, so it only checks hardcoded paths like /usr/lib/dsp/cdsp). The
+# cDSP session then never came up and HTP inference spun forever ("undefined
+# m_mutex handle object"), holding the GIL and FREEZING the UI once a real camera
+# fed frames. Require ONLY the shell. (Verified on IQ-9075 QLI 2.1.1: fastrpc fd
+# held open, libQnnHtpV73Stub mapped, det Inference -> 9 tensors in ~3 ms.)
 DSP_CDSP_DIR=""
 DOORBELL_SOC_TAG=qcs9075
 for d in $(find /usr/share/qcom -type d -path '*/dsp/cdsp' 2>/dev/null); do
-    if [ -e "$d/fastrpc_shell_unsigned_3" ] && \
-       ls "$d"/libQnnHtpV*Skel.so 2>/dev/null | grep -q .; then
+    if [ -e "$d/fastrpc_shell_unsigned_3" ]; then
         DSP_CDSP_DIR="$d"
-        htp_skel=$(ls "$d"/libQnnHtpV*Skel.so 2>/dev/null | head -1)
-        htp_ver=$(basename "$htp_skel" | sed 's/libQnnHtpV\([0-9]*\)Skel\.so/\1/')
-        if [ "$htp_ver" != 73 ]; then
-            echo "[doorbell] WARNING: HTP v${htp_ver} detected, but this is an IQ-9075 (v73) build." >&2
-        fi
-        echo "[doorbell] DSP: $DSP_CDSP_DIR (HTP v${htp_ver}, SoC=${DOORBELL_SOC_TAG})"
+        echo "[doorbell] FastRPC shell: $DSP_CDSP_DIR (SoC=${DOORBELL_SOC_TAG})"
         break
     fi
 done
+BACKEND=npu
 if [ -n "$DSP_CDSP_DIR" ]; then
+    # /usr/lib/dsp/cdsp is the hardcoded path the in-container FastRPC lib probes
+    # for the shell when it cannot read the board model from devicetree.
     mkdir -p /usr/lib/dsp
     ln -sfn "$DSP_CDSP_DIR" /usr/lib/dsp/cdsp
 else
-    echo "[doorbell] WARNING: no board DSP cdsp dir found; NPU falls back to CPU" >&2
+    # No board FastRPC shell -> the HTP cannot come up. Start on CPU so the UI
+    # stays responsive instead of spinning on a dead DSP session.
+    echo "[doorbell] WARNING: no board FastRPC shell under /usr/share/qcom; starting on CPU" >&2
+    BACKEND=cpu
 fi
 export DOORBELL_SOC_TAG
 
@@ -81,13 +99,13 @@ if [ -S /tmp/.X11-unix/X0 ]; then
 
     export DISPLAY=:0
     export XDG_RUNTIME_DIR=/run/user/${WESTON_UID}
-    echo "[doorbell] starting backend=npu as uid=${WESTON_UID} ..."
+    echo "[doorbell] starting backend=${BACKEND} as uid=${WESTON_UID} ..."
     exec gosu "${WESTON_UID}" env HOME=/app DOORBELL_STATE_DIR="$DOORBELL_STATE_DIR" \
-        python3 /app/doorbell.py --backend npu
+        python3 /app/doorbell.py --backend "$BACKEND"
 else
     echo "[doorbell] no Weston socket; using Xvfb (view appears nowhere)"
     Xvfb :1 -screen 0 1280x720x24 -nolisten tcp &
     export DISPLAY=:1
-    echo "[doorbell] starting backend=npu ..."
-    exec python3 /app/doorbell.py --backend npu
+    echo "[doorbell] starting backend=${BACKEND} ..."
+    exec python3 /app/doorbell.py --backend "$BACKEND"
 fi
