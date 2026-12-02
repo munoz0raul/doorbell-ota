@@ -148,7 +148,11 @@ latest_target_tuf() {
   local tag="$1" name
   name="$(latest_update_name "$tag")" || true
   [ -n "$name" ] || return 0
-  fiocli updates show "$name" --tuf-details 2>/dev/null
+  # `updates show --tuf-details` prints human "# Rollout summary" / "# Rollout
+  # history" sections *before* the "# TUF metadata" JSON object, so piping the
+  # whole thing to jq dies with "Invalid numeric literal at line 1, column 2".
+  # Emit only the JSON — from its first top-level `{` (column 1) to EOF.
+  fiocli updates show "$name" --tuf-details 2>/dev/null | sed -n '/^{/,$p'
 }
 
 # tuf_ostree_hash — the OS commit hash pinned in a Target's TUF JSON (stdin).
