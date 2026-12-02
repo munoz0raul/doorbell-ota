@@ -141,8 +141,16 @@ run_fiocli updates upload "$TAG" "$VERSION" "$STAGE" \
 # 5) Rollout (optional) --------------------------------------------------------
 if [ -n "$ROLLOUT" ]; then
   log "creating rollout for ${VERSION}"
+  # This server version requires create-rollout to name --groups or --uuids (no
+  # implicit "all"). "--rollout all" -> every currently-enrolled device by UUID;
+  # anything else -> that comma-separated group list.
   if [ "$ROLLOUT" = "all" ]; then
-    run_fiocli updates create-rollout "$VERSION" "app-${VERSION}"
+    UUIDS="$(all_device_uuids)"
+    if [ -z "$UUIDS" ]; then
+      warn "no devices enrolled yet — nothing to roll out to. The Target is published on ${TAG}; re-run with --rollout all once a board self-enrolls (or roll out to its UUID/group then)."
+    else
+      run_fiocli updates create-rollout "$VERSION" "app-${VERSION}" --uuids "$UUIDS"
+    fi
   else
     run_fiocli updates create-rollout "$VERSION" "app-${VERSION}" --groups "$ROLLOUT"
   fi

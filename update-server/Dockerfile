@@ -9,10 +9,18 @@
 # update-server's go.mod tracks a recent Go (>= 1.27.3 as of this writing). Pin a
 # build base that satisfies it, and set GOTOOLCHAIN=auto so Go transparently
 # fetches the exact toolchain the module asks for if upstream bumps it again.
+#
+# Why a commit and not `main` or a tag: the Target-upload route must accept a
+# multi-hundred-MB OS tarball. Commit e42bf58 (Nov 2025) switched that route from
+# echo's default Decompress() (a small cap -> HTTP 413 at ~70 MB) to
+# DecompressWithConfig{MaxDecompressedSize: MaxUpdateTarballTotalDiskSize} (32 GB).
+# `main` is a moving target (and a cached clone layer silently pins you to whatever
+# it was first fetched at); release v1.0-rc3 predates e42bf58. 0f94300 is the main
+# HEAD that includes the fix. Bump deliberately, never to a floating ref.
 FROM golang:1.27-bookworm AS build
 ENV GOTOOLCHAIN=auto
 ARG UPDATE_SERVER_REPO=https://github.com/foundriesio/update-server
-ARG UPDATE_SERVER_REF=main
+ARG UPDATE_SERVER_REF=0f94300
 RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs && \
     git lfs install && \
     git clone "$UPDATE_SERVER_REPO" /src && \

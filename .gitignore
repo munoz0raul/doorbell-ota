@@ -85,3 +85,7 @@ venv/
 Thumbs.db
 .idea/
 .vscode/
+
+# Raw UI screenshots from provisioning — contain the real server IP/token.
+# Redacted copies for the tutorial are committed separately. Never commit raw.
+docs/assets/zero-touch/

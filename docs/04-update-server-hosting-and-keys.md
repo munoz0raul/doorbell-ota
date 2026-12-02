@@ -100,9 +100,12 @@ already handled in the Dockerfile, noted here so a future rebuild makes sense:
 | build base `golang:1.27-bookworm` + `GOTOOLCHAIN=auto` | `update-server`'s `go.mod` now needs Go ≥ 1.27.3; a 1.22 base fails. `auto` lets Go fetch the exact toolchain the module asks for if upstream bumps again. |
 | admin CLI built from `cmd/cli` (installed as `fiocli`) | upstream renamed it from `cmd/fiocli` → `cmd/cli`. The release scripts still call it `fiocli`. |
 | `composectl` from `foundriesio/composeapp` + `skopeo` in the runtime | `release-app.sh` uses `composectl` to bundle app content *into* a Target (so devices never pull from a registry); `skopeo` backs its registry copies. |
+| `UPDATE_SERVER_REF` pinned to commit **`0f94300`**, not `main`/a tag | The Target‑upload route must accept a multi‑hundred‑MB OS tarball. Commit `e42bf58` (Nov 2025) switched it to `DecompressWithConfig` (32 GB cap); earlier binaries use echo's small default and return **HTTP 413** at ~70 MB. Release **`v1.0-rc3` predates `e42bf58`**; `0f94300` is the `main` HEAD that includes it. `main` is also a trap because a cached Docker clone layer silently pins you to whatever it was first fetched at — so a plain `docker compose build` can hand you a stale binary. Bump this ref **deliberately**, and rebuild `--no-cache` when you do. |
 
-Pin `UPDATE_SERVER_REF` / `COMPOSEAPP_REF` in `.env` to a release tag for a fully reproducible server (they
-default to `main`).
+Pin `UPDATE_SERVER_REF` / `COMPOSEAPP_REF` in `.env` to an exact commit for a fully reproducible server (they
+default to the audited `0f94300` above, not `main`). If a large OS‑Target upload ever 413s, you are on a ref
+older than `e42bf58` — rebuild the image `--no-cache` on a ref that includes it, then recreate the container
+(your datadir/keys/login persist in the named volume).
 
 ### Back up the datadir — now, and after every enrollment
 

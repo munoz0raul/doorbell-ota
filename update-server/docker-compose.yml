@@ -17,8 +17,9 @@ services:
     build:
       context: .
       args:
-        # Pin to a release for reproducibility; `main` tracks upstream.
-        UPDATE_SERVER_REF: ${UPDATE_SERVER_REF:-main}
+        # Pin to a commit for reproducibility (see Dockerfile for why 0f94300 and
+        # not `main`/a tag: it's the one that accepts large OS-Target uploads).
+        UPDATE_SERVER_REF: ${UPDATE_SERVER_REF:-0f94300}
         COMPOSEAPP_REF: ${COMPOSEAPP_REF:-main}
     image: doorbell-ota/fioserver:local
     restart: unless-stopped

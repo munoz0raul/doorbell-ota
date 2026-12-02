@@ -108,6 +108,14 @@ Publishing a Target does **not** move any device to it — a **rollout** names w
 take `--rollout <group>` (or `--rollout all`); for finer control, drive rollouts directly with
 `scripts/fiocli.sh`.
 
+> **A rollout must name real devices.** This `fioserver` build dropped the old implicit "all" wave:
+> `create-rollout` now **requires** `--groups` or `--uuids`. So a rollout can only exist *after* there's
+> something to target — a device UUID (post‑enrollment) or a non‑empty group. `--rollout all` in the release
+> scripts resolves to "every currently‑enrolled device, by UUID"; with **zero** devices enrolled it prints a
+> warning and skips (there is nobody to roll out to yet). This is why Phase B publishes the first OS Target
+> *before* the board enrolls — the board flashes the very same ostree commit the Target carries, so on first
+> check‑in it is already in sync; the first real rollout happens once a device exists to name.
+
 Every IQ‑9075 enrolled on `main` is eligible for the newest Target on `main` — all identical hardware, so one
 Target is correct for the whole fleet. You still usually don't want *every* device to jump at once:
 

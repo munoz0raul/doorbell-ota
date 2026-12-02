@@ -98,7 +98,9 @@ _tool() {                      # _tool <entrypoint> [args...]
 
 # fiocli always carries the persistent config path. Lifecycle noise from docker
 # goes to stderr; fiocli's own output stays on stdout for clean capture.
-fiocli()     { _tool fiocli -f /cfg/satcli.yaml "$@"; }
+# NB: this fiocli build spells the config flag `--config` (global/persistent) —
+# there is no `-f` shorthand; passing `-f` dies with "unknown shorthand flag".
+fiocli()     { _tool fiocli --config /cfg/satcli.yaml "$@"; }
 composectl() { _tool composectl "$@"; }
 
 # run_fiocli / run_composectl — the --dry-run-aware forms for mutating calls.
@@ -129,6 +131,17 @@ latest_update_name() {
     | sort | tail -n1 | awk '{print $2}'
 }
 
+# all_device_uuids — comma-joined UUIDs of every enrolled device, empty if none.
+# This server version's `create-rollout` dropped the implicit "all" wave: a rollout
+# MUST name --groups or --uuids. "--rollout all" therefore means "every device I can
+# see right now", which we resolve to their UUIDs here. `devices list --columns uuid`
+# gives a single clean column (header row skipped).
+all_device_uuids() {
+  fiocli devices list --columns uuid 2>/dev/null \
+    | awk 'NR>1 && NF && $1!="UUID" {print $1}' \
+    | paste -sd, -
+}
+
 # latest_target_tuf <tag> — raw TUF JSON of the newest Target on the tag (stdout),
 # empty if none exist yet.
 latest_target_tuf() {
@@ -156,9 +169,15 @@ tuf_apps_flags() {
 }
 
 # ── Versioning ───────────────────────────────────────────────────────────────
-# Date.now() is unavailable in some harness contexts, but this is a normal shell,
-# so a UTC timestamp is a fine monotonic version. fiocli's --version is an int.
-default_version() { date -u +%Y%m%d%H%M%S; }
+# The Target version must be a *monotonic* integer that fits in a signed 32-bit
+# int: the device's aktualizr-lite parses this field with std::stoi(), whose
+# ceiling is 2147483647. A YYYYMMDDHHMMSS timestamp (14 digits, ~2e13) overflows
+# it — stoi throws std::out_of_range, the Target is silently discarded, and the
+# device logs "Invalid version number format: stoi" / "no target for hwid".
+# UTC epoch-seconds is monotonic, server-side only, and stays < INT_MAX until
+# 2038-01-19 — a safe drop-in. (FoundriesFactory itself uses a small incrementing
+# CI build number; epoch-seconds matches that ordering without external state.)
+default_version() { date -u +%s; }
 
 # ── Deploy artifact discovery (OS lane) ──────────────────────────────────────
 deploy_dir() { printf '%s/build/work/build/tmp/deploy/images/%s\n' "$REPO_ROOT" "$BOARD"; }
