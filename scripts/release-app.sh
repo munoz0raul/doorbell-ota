@@ -88,41 +88,67 @@ STAGE="${RELEASE_DIR}/app-${VERSION}"
 APPS_STORE="${STAGE}/apps"
 run rm -rf "$STAGE"; run mkdir -p "$APPS_STORE"
 
-# build_one <name> <context> [buildargs...] -> pushes image, exports OCI layers,
-# publishes+pins the compose app, pulls it into the bundle. Echoes nothing; the
-# per-app digests live in the compose files after pinning.
-build_one() {
+# release_app <name> <context> [buildargs...] — build the arm64 image (pushed to
+# the scratch registry + OCI-exported), then publish and pull the compose app into
+# the bundle.
+#
+# The one subtlety that broke the first attempt: `composectl publish` pins each
+# service image by its *canonical name* (pinnedImages[named.Name()] in composeapp's
+# publish.go), so the pin only applies when the compose `image:` names the SAME
+# registry we push and pin to. If it doesn't, the pin is silently dropped and
+# publish tries to *reach* whatever registry the compose file names. The committed
+# compose files carry the sentinel `demo-server.local` (docs/04), which
+# deliberately does not resolve — so publishing from them dies with
+# `lookup demo-server.local ... server misbehaving`.
+#
+# The fix (the flow update-server/docs/build-an-update.md documents): publish from
+# a *staged copy* of the compose whose image host is rewritten to the local scratch
+# registry (FIO_REGISTRY), which IS live, so the pin matches and nothing
+# unreachable is dialed. We stage only docker-compose.yml — the rest of the app dir
+# is build context (Dockerfile, sources, __pycache__) baked into the image, and the
+# bundle ships to every device on each OTA, so it must stay lean. The rewritten
+# host is a build-box detail: the device installs the bundled content by digest and
+# never resolves it.
+release_app() {
   local name="$1" ctx="$2"; shift 2
   local img="${FIO_REGISTRY}/${name}:${VERSION}"
+  local work="${STAGE}/build/${name}"
+
+  run rm -rf "$work"; run mkdir -p "$work"
+  run cp "${ctx}/docker-compose.yml" "${work}/docker-compose.yml"
+  # Align the image registry to the live scratch registry (see the note above).
+  run sed -i -E "s#(^[[:space:]]*image:[[:space:]]*)demo-server\.local/#\1${FIO_REGISTRY}/#" \
+      "${work}/docker-compose.yml"
+
   log "building ${name} (arm64) -> ${img}"
   run docker buildx build --builder "$BUILDER" --platform linux/arm64 \
     -t "$img" "$@" \
+    --metadata-file "${STAGE}/${name}.meta.json" \
     --output "type=registry,registry.insecure=true" \
     --output "type=oci,dest=${APPS_STORE},tar=false" \
     "$ctx"
 
-  # The pushed image digest pins the compose app to exact bytes.
+  # Pin the app to the exact image bytes just pushed. Take the digest from buildx's
+  # own metadata — no second (possibly https) registry round-trip. If it is
+  # unavailable, publish still resolves the now-live scratch registry by name.
   local digest=""
   if [ "$DRY_RUN" != 1 ]; then
-    digest="$(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}' 2>/dev/null || true)"
+    digest="$(jq -r '."containerimage.digest" // empty' "${STAGE}/${name}.meta.json" 2>/dev/null || true)"
   fi
-  log "publishing compose app ${name}-app"
-  run_composectl publish -d "${STAGE}/${name}.hash" \
-    ${digest:+--pinned-images "${FIO_REGISTRY}/${name}@${digest}"} \
-    "${FIO_REGISTRY}/${name}-app:${VERSION}" arm64 \
-    < /dev/null  # composectl reads docker-compose.yml from CWD; set below via subshell
-}
 
-# composectl publish/pull must run with the app's compose dir as CWD. Run each in
-# a subshell that cd's into the app dir (the repo is bind-mounted at the same path
-# inside the container, and _tool sets the container CWD to $PWD).
-release_app() {
-  local name="$1" ctx="$2"; shift 2
-  ( cd "$ctx" && build_one "$name" "$ctx" "$@" )
+  # publish/pull read docker-compose.yml from CWD; run them in the staged dir. The
+  # repo (incl. $STAGE under .release/) is bind-mounted at the same path in the
+  # container and _tool sets the container CWD to $PWD, so the staged path resolves
+  # identically on both sides.
+  log "publishing compose app ${name}-app"
+  ( cd "$work" && run_composectl publish -d "${STAGE}/${name}.hash" \
+      ${digest:+--pinned-images "${FIO_REGISTRY}/${name}@${digest}"} \
+      "${FIO_REGISTRY}/${name}-app:${VERSION}" arm64 )
+
   if [ "$DRY_RUN" != 1 ]; then
     local hash; hash="$(cat "${STAGE}/${name}.hash" 2>/dev/null || true)"
     [ -n "$hash" ] || die "composectl did not produce ${name}.hash"
-    ( cd "$ctx" && run_composectl pull --arch arm64 -i "$APPS_STORE" -s "$APPS_STORE" \
+    ( cd "$work" && run_composectl pull --arch arm64 -i "$APPS_STORE" -s "$APPS_STORE" \
         "${FIO_REGISTRY}/${name}-app@sha256:${hash}" )
   fi
 }
