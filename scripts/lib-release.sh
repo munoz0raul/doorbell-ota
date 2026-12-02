@@ -107,6 +107,17 @@ composectl() { _tool composectl "$@"; }
 run_fiocli()     { printf '  + fiocli %s\n' "$*" >&2;     [ "$DRY_RUN" = 1 ] && return 0; fiocli "$@"; }
 run_composectl() { printf '  + composectl %s\n' "$*" >&2; [ "$DRY_RUN" = 1 ] && return 0; composectl "$@"; }
 
+# The _tool containers run as root, so anything they write into a bind-mounted
+# path (composectl's app bundle under apps/, the publish digest file at mode 0640)
+# is owned by root on the host. The unprivileged release user then can neither read
+# those files nor `rm -rf` the dirs that hold them. Rather than run the tools as the
+# host user (which breaks skopeo's registry copies inside the image), we do the two
+# host-side touches that hit root-owned content THROUGH the same image, as root:
+#   cat_root <file> — read a root-owned file's contents to stdout.
+#   rm_root  <path> — remove a path that may contain root-owned bundle content.
+cat_root() { _tool cat "$1"; }
+rm_root()  { [ -e "$1" ] || return 0; _tool rm -rf "$1"; }
+
 ensure_logged_in() {
   [ -f "${FIO_CONFIG_DIR}/satcli.yaml" ] || die \
     "no fiocli context at ${FIO_CONFIG_DIR}/satcli.yaml — run scripts/fio-login.sh once first"

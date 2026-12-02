@@ -86,7 +86,10 @@ fi
 
 STAGE="${RELEASE_DIR}/app-${VERSION}"
 APPS_STORE="${STAGE}/apps"
-run rm -rf "$STAGE"; run mkdir -p "$APPS_STORE"
+# A prior run's $STAGE holds root-owned bundle content; clear it as root (see
+# lib-release.sh), then recreate as the release user.
+[ "$DRY_RUN" = 1 ] || rm_root "$STAGE"
+run mkdir -p "$APPS_STORE"
 
 # release_app <name> <context> [buildargs...] — build the arm64 image (pushed to
 # the scratch registry + OCI-exported), then publish and pull the compose app into
@@ -167,10 +170,13 @@ release_app() {
       "${FIO_REGISTRY}/${name}-app:${VERSION}" arm64 )
 
   if [ "$DRY_RUN" != 1 ]; then
-    local hash; hash="$(cat "${STAGE}/${name}.hash" 2>/dev/null || true)"
+    # The digest file is written by the composectl container (root, mode 0640) and
+    # already holds a full `sha256:<hex>` ref, so read it back as root and use it
+    # verbatim — do NOT re-prefix `sha256:`.
+    local hash; hash="$(cat_root "${STAGE}/${name}.hash" 2>/dev/null | tr -d '[:space:]' || true)"
     [ -n "$hash" ] || die "composectl did not produce ${name}.hash"
     ( cd "$work" && run_composectl pull --arch arm64 -i "$APPS_STORE" -s "$APPS_STORE" \
-        "${FIO_REGISTRY}/${name}-app@sha256:${hash}" )
+        "${FIO_REGISTRY}/${name}-app@${hash}" )
   fi
 }
 
