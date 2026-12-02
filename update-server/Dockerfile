@@ -36,12 +36,17 @@ RUN CGO_ENABLED=1 go build -o /out/fioserver github.com/foundriesio/update-serve
 # apps into OCI content. release-app.sh runs it (publish + pull) to bundle app
 # content INTO a Target, so the device never pulls from a registry. Built from the
 # pinned composeapp ref for the same auditability reason as the server itself.
+# NB: the `publish` subcommand is gated behind the `publish` Go build tag
+# (cmd/composectl/cmd/publish.go: //go:build publish; upstream Makefile builds
+# with `-tags publish`). Without the tag composectl is the device-side runtime
+# only (install/run/pull/ps) and release-app.sh dies with
+# `unknown command "publish" for "composectl"`. Build WITH the tag.
 ARG COMPOSEAPP_REPO=https://github.com/foundriesio/composeapp
 ARG COMPOSEAPP_REF=main
 RUN git clone "$COMPOSEAPP_REPO" /composeapp && \
     git -C /composeapp checkout "$COMPOSEAPP_REF"
 WORKDIR /composeapp
-RUN CGO_ENABLED=0 go build -o /out/composectl ./cmd/composectl
+RUN CGO_ENABLED=0 go build -tags publish -o /out/composectl ./cmd/composectl
 
 FROM debian:bookworm-slim
 # skopeo backs composectl's registry copies; git-lfs serves the web UI assets.
