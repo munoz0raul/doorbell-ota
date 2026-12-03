@@ -33,18 +33,23 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
    updated on its own cadence.
 
 5. **The dashboard reads a SQLite DB the app writes** through a tiny sink module
-   (`apps/doorbell/doorbell_sink.py`). This needs a **~3‑line integration** into `doorbell.py` (documented
-   and ready to paste, in [docs/06](docs/06-device-webserver.md)). I did **not** edit the 113 KB
-   `doorbell.py` blind — the hook is specified and the dashboard runs standalone against seeded data so you
-   can see it before wiring it in.
+   (`apps/doorbell/doorbell_sink.py`). The integration into the cloned upstream `doorbell.py` is applied
+   **automatically at image build** by `apps/doorbell/wire_hooks.py` — an idempotent, anchored patcher that
+   injects the import, the `record_enroll()`, and the `record_detection()`/`door.actuate()` calls. If an
+   upstream anchor ever drifts, the **build fails loudly** rather than shipping an unwired app. (Earlier this
+   was a "~3‑line hook left for your review"; it is now wired, shipped, and verified live — see docs/06.)
 
 6. **IQ‑9075 is the only target board for this tutorial.** The app image bakes in the IQ‑9075 (v73 /
-   `qcs9075`) NPU context binaries and pins `DOORBELL_SOC_TAG=qcs9075`; `start.sh` confirms the board's
-   HTP skel is v73 and warns otherwise. (The upstream demo supports other Dragonwing boards too; this
-   repo is scoped to the IQ‑9075 to keep every doc and artifact unambiguous.)
+   `qcs9075`) NPU context binaries and pins `DOORBELL_SOC_TAG=qcs9075`. `start.sh` keys on the board's
+   FastRPC **shell** alone (the HTP skel ships in the `qai-appbuilder` wheel) and never sets
+   `ADSP_LIBRARY_PATH`. (An earlier `start.sh` also required the skel to be present on the board next to the
+   shell — it never is — so the symlink was skipped and, under camera load, the HTP path spun on a dead DSP
+   session holding the GIL and froze the UI. Fixed; see docs/02 + the start.sh header.)
 
-7. **Door hardware is a stubbed, specified hook** ([docs/07](docs/07-door-hardware.md)) — you said you'd
-   do it later. The "unlock" decision is surfaced as an event the relay driver will later consume.
+7. **Door hardware ships as a seam that is DISABLED by default** ([docs/07](docs/07-door-hardware.md)).
+   `apps/doorbell/door.py` is wired at the "unlock"/"deny" decision point but is a fail‑secure no‑op unless
+   `DOORBELL_DOOR_ENABLE` + `DOORBELL_DOOR_LINE` are set and `libgpiod` is present. So the code is in every
+   image (and ships via the normal app lane), but no physical lock fires until you opt in with env + wiring.
 
 8. **Zero‑touch self‑enroll via a baked, revocable registration token** (reverses an earlier manual‑only
    stance). The self‑hosted update‑server's `POST /v1/devices` natively accepts a **token‑authorized**
@@ -55,7 +60,12 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
    injected at build time by the gitignored `kas/site.yml` overlay (`kas/site.yml.example` is the template).
    The security trade (a shared credential in the image) is bounded by **narrow scope + revoke‑after‑provision**,
    documented as part of the procedure. Manual `fio-enroll.sh` remains the fallback for a build with no token
-   baked ([docs/04 §3b](docs/04-update-server-hosting-and-keys.md)).
+   baked ([docs/04 §3b](docs/04-update-server-hosting-and-keys.md)). **Note:** this pinned `fioserver` build
+   has **no `fiocli` token‑revoke** — revocation is a web‑UI action (admin → API tokens → revoke). The first
+   provisioning token was minted narrow (`devices:create`) and **revoked in the UI once the board enrolled**;
+   the release‑lane token (`devices:read-update, updates:read-update`) is kept. Both enroll paths also pin the
+   server's `DNSNAME → IP` in the board's `/etc/hosts` so the app bundle's registry host resolves on a
+   DNS‑less LAN.
 
 ## Open questions for you
 
@@ -94,16 +104,23 @@ of the tutorial. Nothing here is hard to reverse — it's a new repo and every s
 
 **Roadmap to conclude the tutorial** (each item is a thing a reader must be able to reproduce)
 
-1. [ ] **Validate the release lane on the box** — `release-os.sh --dry-run`, then a real OS Target, then
-       `release-app.sh` for the apps. Proves docs 03 + 05 end to end on the server side. *(next up — this is
-       the "test" step.)*
-2. [ ] **Flash a board + self‑enroll (zero‑touch)** — bake a device‑scope token into `kas/site.yml`, flash
-       the `*.qcomflash.tar.gz`, power on, and watch the board appear in the update‑server with **no human
-       step** (`doorbell-auto-register` first‑boot service). Manual `fio-enroll.sh` is the fallback. Proves
-       docs 04 Part 3 + docs 08 Phase B.
+1. [x] **Validate the release lane on the box** — `release-app.sh` builds, bundles, TUF‑signs, uploads, and
+       rolls out app Targets end to end over localhost. Proven repeatedly (latest: `main/1796261075`).
+2. [x] **Flash a board + enroll** — the IQ‑9075 (`71c82013‑…`) is enrolled on `main` and polling the
+       gateway; it installs app Targets in ~13 s with no reboot. Proves docs 04 Part 3 + docs 08 Phase B.
 3. [ ] **Change the Yocto build → watch the OS update land** — a visible OS change, `release-os.sh --rollout`,
-       device reboots into it. Proves docs 05 Part 2.
-4. [ ] **Change a Docker app → watch the app update land (no reboot)** — bump a visible string / model,
-       `release-app.sh --rollout`, containers swap in seconds. Proves docs 05 Part 1 — the payoff.
-5. [ ] **Wire `doorbell_sink.py` into `doorbell.py`** (3‑line hook — left for your review, see docs/06).
-6. [ ] **Door relay / GPIO driver** (deferred by you — docs/07).
+       device reboots into it. Proves docs 05 Part 2. *(OS lane still to be exercised end‑to‑end on a device.)*
+4. [x] **Change a Docker app → watch the app update land (no reboot)** — exercised: app Targets swap the
+       running containers in seconds via `release-app.sh --rollout`. Proves docs 05 Part 1 — the payoff.
+5. [x] **Wire `doorbell_sink.py` into `doorbell.py`** — done automatically at build by `wire_hooks.py`;
+       shipped in `main/1796261075` and verified live (dashboard `/api/state` shows recorded detections).
+6. [~] **Door relay / GPIO driver** — software seam (`door.py`) ships **disabled by default** (docs/07);
+       physical wiring + enabling env remain, by design.
+
+**Also resolved since scaffolding**
+
+- [x] **NPU‑in‑container freeze fixed** — `start.sh` keys on the FastRPC shell alone and never sets
+      `ADSP_LIBRARY_PATH`; HTP v73 comes up clean under camera load (no more `m_mutex` spin). See docs/02.
+- [x] **`/etc/hosts` DNS gap closed** — both enroll paths pin `DNSNAME → server‑IP` so the app bundle's
+      registry host resolves on a DNS‑less LAN.
+- [x] **Provisioning token revoked** in the server UI once the board enrolled (no `fiocli` revoke in this build).
