@@ -19,6 +19,23 @@ This repo is about the **product machine around it**:
 3. an **on‑device web dashboard** so the owner can see who's enrolled and who's been seen;
 4. a **self‑hosted OTA back end** (Foundries update‑server) that signs updates and that *you* hold the keys to.
 
+## If you've never taken a device to production, start here
+
+A *demo* proves the idea works once, on a device sitting on your desk. A *product* has to keep working on
+devices you will **never physically touch again** — in other people's homes, for years. Every shortcut that's
+fine "just this once" in a demo has to become repeatable, remote, and safe. That gap is the entire reason this
+repo is bigger than the app itself, and each chapter closes one piece of it:
+
+- **You can't re‑flash a device on someone's wall** → updates must arrive remotely (docs 03–05).
+- **You can't trust an update you can't verify** → *you* hold the signing keys, and the device rejects anything
+  not signed by them (docs 04).
+- **You can't plug a monitor into a doorbell** → the device has to report what it's doing (docs 06).
+- **One bad update to every device at once bricks the whole fleet** → you roll out to one, prove it, then the
+  rest (docs 05).
+
+If a later section feels "too deep," it is almost always solving a failure you simply haven't hit yet. Skim it
+now; come back when you do.
+
 ## The four actors
 
 ### 1. Your workstation + GitHub (source control)

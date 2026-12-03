@@ -5,6 +5,15 @@
 > signs and ships Targets to it. Prereqs: [docs/00](00-architecture.md) (actor #3); Docker + Docker Compose on
 > a Linux host that the boards can reach on the LAN.
 
+> **Why must I run a server and "hold keys"?** Over‑the‑air updates cut both ways: the same channel that lets
+> *you* improve a device in the field would let an *attacker* push malware to it — unless every update is
+> cryptographically signed and every device refuses anything not signed by you. This chapter stands up the
+> server that does that signing and issues each device its own identity. "Holding the keys" sounds heavy, but
+> in practice it's one directory of secrets you generate once and back up. The trade‑off is explicit and worth
+> understanding: self‑hosting means nothing about your fleet or firmware leaves your infrastructure — but those
+> keys are now **yours** to protect. Lose them and you can't update your fleet; leak them and someone else can.
+> **The one step you must not skip is backing that directory up.**
+
 A hosted FoundriesFactory does three jobs you are about to do yourself:
 
 1. **Sign** every update with **TUF** (The Update Framework) keys, so a device can prove an update is really

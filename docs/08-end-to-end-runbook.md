@@ -9,6 +9,11 @@
 > and C runs **on the build/release box**; the server is reached over `localhost`, so no host/IP is ever
 > typed.
 
+> **First time through? Don't let the length scare you.** The whole thing is three phases, and you only ever
+> repeat the last one: **(A)** stand up one server — *once*; **(B)** flash and register each device — *once per
+> device*; **(C)** ship updates — *forever, one command at a time*. Most of the words below are one‑time setup
+> you'll rarely revisit; the part you actually live in day to day (Phase C) is short.
+
 ```
  [A] one-time infra          [B] per-device provision    [C] everyday: ship an update
  ─────────────────           ───────────────────────     ───────────────────────────

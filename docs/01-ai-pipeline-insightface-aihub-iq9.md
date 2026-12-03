@@ -14,6 +14,22 @@
 > the way it is, so you can retarget it to a new model. (This tutorial targets the **IQ‑9075 only**; the
 > upstream repo also carries an IQ‑8275/v75 variant, which we don't use here.)
 
+## Why this chapter exists (in plain terms)
+
+These face models run fine on a laptop CPU (Central Processing Unit) — but on the device, the CPU path is so
+slow (tens of milliseconds per frame) that the doorbell would feel broken. The board has a dedicated AI chip,
+the NPU (Neural Processing Unit), that's roughly 20–40× faster — but it won't run an ordinary model file. The
+model has to be *compiled and frozen* for that exact chip **ahead of time**, which is what this chapter does.
+You do it **once**, commit the result, and from then on every device just loads it.
+
+The one trap that bites everyone: the compiled file is locked to a specific chip version *and* a specific
+runtime version, and if those drift apart the device quietly falls back to the slow CPU path instead of giving
+you an error. That silent fallback is the single most common "why is it slow?" bug on this platform — so most
+of this chapter is really about keeping those versions in lock‑step.
+
+**New here?** Read this box and the next two short sections; treat the AI Hub code snippets as reference for the
+day you actually need to recompile.
+
 ## The two models
 
 The demo uses InsightFace's **`buffalo_sc`** pack — deliberately small, so it fits the NPU (Neural Processing

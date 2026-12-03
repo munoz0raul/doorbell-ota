@@ -6,6 +6,13 @@
 > enrolled, approved device ([docs/04](04-update-server-hosting-and-keys.md)); `scripts/fio-login.sh` done
 > once.
 
+> **Why not just push the new version to every device?** Because if that version is broken, you've just
+> bricked every device at once — devices you can't physically reach. Real fleets update in **stages**: ship to
+> one device, confirm it's healthy, then widen to the rest. This chapter covers the thing a device actually
+> downloads (a signed **Target**) and how to roll it out without betting the whole fleet on one release. Keep
+> the payoff in mind as you read: because the app and the OS (Operating System) travel in separate lanes, a
+> retrained model reaches the field in **seconds, with no reboot** — only a genuine OS change costs a reboot.
+
 A **Target** is the unit a device pulls. It bundles two things, signed together with your TUF keys:
 
 - an **OSTree commit** — the OS half (kernel, rootfs, QLI). From the OS lane.

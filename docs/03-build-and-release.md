@@ -4,6 +4,16 @@
 > device — and set up the single box that does all of it. Prereqs: [docs/00](00-architecture.md) for the
 > two‑lane model; [docs/02](02-app-container.md) for what the app lane builds.
 
+> **Why not just build on your laptop and copy it over?** Fine for a demo; not for a product. Shipping to real
+> devices needs two things a laptop‑and‑copy workflow can't give you: builds that are **reproducible** (the same
+> inputs always produce the same image, so months later you can prove what shipped and reproduce a bug) and a
+> release step that is **deliberate** (nothing reaches a live device by accident). This chapter sets up one
+> machine to do both. The choice that surprises people — **no automated CI/CD** (Continuous Integration /
+> Continuous Delivery) — is on purpose: the machine that *signs* your updates is the most security‑sensitive
+> thing you own, so a human running one command by hand *is* the safety gate. **New to Yocto or embedded
+> builds?** You don't need to understand the build internals to use this — Part 4 is a troubleshooting reference
+> you can skip until a build actually breaks.
+
 There is **no GitHub Actions, no runner, no webhook** in this project. That is a deliberate choice, not a gap.
 
 A Yocto build is heavy and stateful (tens of GB of `sstate` + `downloads`, a `meta-qcom` checkout, hours

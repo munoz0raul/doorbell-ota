@@ -7,6 +7,17 @@
 > [docs/05](05-ota-build-and-rollout.md). You can do everything in this doc on a laptop first — the
 > dashboard runs against seeded data without a board.
 
+## Why build a dashboard at all?
+
+Once the device is screwed to a wall in someone's home, you can't attach a monitor or open a terminal to check
+on it. A product still has to answer simple questions from a distance: is it running? who has it seen? did it
+let the right people in? This chapter adds a small web page the device serves *itself*, reachable from a phone
+on the same network — so the owner (and you) can confirm it's working without ever touching it.
+
+Equally important is what it deliberately **can't** do: it only ever *reads* state, never changes it, because
+anything reachable on the network must never be able to unlock a door. That read‑only rule shapes every choice
+below.
+
 ## Why a second container (and not a route in the app)
 
 The `doorbell` app is a big image: Python 3.10, the QNN (Qualcomm Neural Network) runtime, OpenCV, the

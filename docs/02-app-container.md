@@ -8,6 +8,22 @@
 > **Prereqs:** the context binaries from [docs/01](01-ai-pipeline-insightface-aihub-iq9.md) (baked in by the
 > build). You can build the images anywhere with `docker buildx` + arm64 emulation; they only *run* on a board.
 
+## Why go to all this trouble? (read this even if you skip the rest)
+
+In a demo you just run the Python script on the board. In a product you want to fix a bug or ship a better
+model *without* rebuilding the whole operating system and re‑flashing every device — an hours‑long process
+that forces a reboot. Packaging the app as a **container** lets it update on its own in seconds, the way an app
+updates on your phone while the phone's OS stays put. That single decision is what makes "a retrained model is
+just an app update" true.
+
+The cost of that convenience is this chapter: making the AI chip reachable from *inside* a container on
+Qualcomm hardware is genuinely finicky, and when it's wrong nothing crashes — inference just silently runs
+~20× slower on the CPU (Central Processing Unit). Every rule below exists to prevent that silent fallback.
+
+**First read:** the section just below and the smoke test at the very end are enough to understand the shape.
+The decision‑by‑decision middle is reference for when the NPU (Neural Processing Unit) won't come up — dive in
+then.
+
 ## Why the app is a container (not baked into the OS)
 
 If the app lived in the Yocto rootfs, every Python change — a tweaked threshold, a retrained model — would

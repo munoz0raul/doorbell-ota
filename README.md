@@ -21,6 +21,12 @@ shipped as a **container**, and an **on‑device web dashboard** of who's enroll
 > Every section is written as a runbook. If you are building your own Dragonwing product, you should be
 > able to follow it top to bottom and end up with the same working system.
 
+> **Who this is for.** You're comfortable with Python and Docker, but you've never taken a device all the
+> way to production — never signed an over‑the‑air update, built a Yocto image, or managed a fleet of devices
+> in the field. That's exactly who this is written for. Every chapter opens with *why* that piece is needed in
+> a real product and what breaks without it, then goes deep — and the deep parts are clearly marked, so you can
+> skim first and come back when you hit that specific wall.
+
 ## The product
 
 Point a USB webcam at your door. The doorbell runs face detection + recognition entirely on the edge:

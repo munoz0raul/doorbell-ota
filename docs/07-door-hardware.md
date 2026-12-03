@@ -5,6 +5,13 @@
 > runnable without any door attached. The door *code* is now in the image too, but it is a **no‑op** until you
 > deliberately enable it and wire real hardware, so a fielded demo never drives a lock by accident.
 
+**Why is this the one part left switched off?** Everything else recognises a face and *decides* to unlock — but
+actually driving an electric lock touches mains‑adjacent wiring, fire code, and real safety liability, and it's
+the one piece that differs for every physical installation. So the software is in place and ships with every
+update, but it stays a **no‑op** until you deliberately enable it and wire hardware. That way a demo in the
+field can never fire a lock by accident, and turning it on later is just a config change to devices already
+deployed — not a re‑flash.
+
 Today the app makes a **decision** (`unlock` / `deny`) and surfaces it: the on‑screen overlay (green/red), the
 dashboard detection log ([docs/06](06-device-webserver.md)), and the `doorbell_sink.record_detection(...)`
 call. Alongside that same decision it now calls `door.actuate(decision)` — which, unconfigured, **does
