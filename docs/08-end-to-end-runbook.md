@@ -91,9 +91,11 @@ scripts/fiocli.sh devices list          # the board shows up on its own, no appr
 **Manual (no token baked):** enroll it by hand over SSH:
 
 ```bash
-# ON the board (over SSH). No server host is hard-coded — you pass the one from A2's .env.
-# --server is the :8080 UI/API port; the :8443 gateway is baked into the sota.toml it writes.
-./scripts/fio-enroll.sh --server http://<your-DNSNAME>:8080 --name front-door --tag main
+# copy the helper to the board (it's not in the OS image), then run it THERE over SSH.
+# No server host is hard-coded — you pass the one from A2's .env. --server is the :8080
+# UI/API port; the :8443 gateway is baked into the sota.toml it writes.
+scp scripts/fio-enroll.sh root@<board>:/tmp/
+ssh root@<board> /tmp/fio-enroll.sh --server http://<your-DNSNAME>:8080 --name front-door --tag main
 # approve the printed user code from the box:
 scripts/fiocli.sh devices approve <user-code>
 ```

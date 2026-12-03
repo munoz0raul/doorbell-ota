@@ -159,9 +159,10 @@ The three moving parts:
 1. **Mint a registration token.** In the UI (`http://<DNSNAME>:8080/`) → admin → **API tokens**, create a
    token scoped to **device creation** (not your full admin token). Copy it once — you can't read it again.
 2. **Bake it into the image.** On the build box, `cp kas/site.yml.example kas/site.yml` and set your real
-   `FIO_DEVICE_API` (`http://<DNSNAME>:8080/v1/devices`) and `DOORBELL_REG_TOKEN = "<the token>"`.
-   `kas/site.yml` is **gitignored** — the token never enters git. Rebuild and flash
-   ([docs/08](08-end-to-end-runbook.md)).
+   `FIO_DEVICE_API` (`http://<DNSNAME>:8080/v1/devices`), `FIO_DNSNAME` (the **same** `<DNSNAME>` you set in
+   `update-server/.env` — this is what first‑boot pins in `/etc/hosts`, see the DNS note above), and
+   `DOORBELL_REG_TOKEN = "<the token>"`. `kas/site.yml` is **gitignored** — the token never enters git.
+   Rebuild and flash ([docs/08](08-end-to-end-runbook.md)).
 3. **Power the board on.** The `doorbell-auto-register` first‑boot service (in `meta-doorbell`) sees there's
    no `/var/sota/sota.toml`, reads the baked token, calls `fio-device-register --api-token …`, and the device
    is enrolled before `aktualizr-lite` even starts. It then removes the token file from the running system and
@@ -190,12 +191,19 @@ The three moving parts:
 ### 3b — Manual enroll (one board, or no token baked)
 
 If you didn't bake a token (a plain build of this repo, or you just want to bring up one board by hand), the
-image falls back to the interactive flow. SSH to the board and run the helper:
+image falls back to the interactive flow. The helper isn't in the OS image — copy it to the board first, then
+run it there:
 
 ```bash
+# from the build box, copy the one script over (it's the only repo file the board needs):
+scp scripts/fio-enroll.sh root@<board>:/tmp/
+
 # on the board (no server host is hard-coded in git — you pass it):
-./scripts/fio-enroll.sh --server http://doorbell-ota.lan:8080 --name front-door --tag main
+/tmp/fio-enroll.sh --server http://doorbell-ota.lan:8080 --name front-door --tag main
 ```
+
+(The script is a thin wrapper around `fio-device-register`, which **is** in the QLI image — if you prefer, call
+that directly with the same `--device-api`/`--oauth-api`/`--name`/`--tag` args and skip the copy.)
 
 It prints a **user code**; approve it once:
 

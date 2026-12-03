@@ -73,8 +73,9 @@ RUN git clone "$DORBELL_REPO" /tmp/dorbell && git -C /tmp/dorbell checkout "$DOR
 RUN cp /tmp/dorbell/doorbell.py /app/ && cp -r /tmp/dorbell/qnn_context /app/
 ```
 
-The doorbell app lives in its own public repo; this repo stays thin and always tracks the demo. **CI passes
-the resolved commit SHA as `DORBELL_REF`**, so a given Target is byte‑for‑byte reproducible (see
+The doorbell app lives in its own public repo; this repo stays thin and always tracks the demo.
+**`release-app.sh` resolves `main` to an exact commit SHA and passes it as `DORBELL_REF`** (there is no CI —
+the release script does this), so a given Target is byte‑for‑byte reproducible (see
 [docs/03](03-build-and-release.md)). The IQ‑9075 (v73/`qcs9075`) context binaries (`qnn_context/`) are
 copied in — ~5 MB — and `start.sh` pins the app to that pair at runtime.
 

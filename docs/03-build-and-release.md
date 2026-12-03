@@ -119,6 +119,7 @@ drop a per‑box overlay next to the kas files:
 ```bash
 cp kas/site.yml.example kas/site.yml      # kas/site.yml is gitignored
 # edit kas/site.yml:  FIO_DEVICE_API = http://<your-DNSNAME>:8080/v1/devices
+#                     FIO_DNSNAME    = <your-DNSNAME>   (same name as update-server/.env)
 #                     DOORBELL_REG_TOKEN = <a device-scope token from the UI>
 ```
 

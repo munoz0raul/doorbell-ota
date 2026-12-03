@@ -34,6 +34,14 @@ local_conf_header:
     FIO_DEVICE_API = "http://REPLACE-ME.lan:8080/v1/devices"
     FIO_OAUTH_API  = "http://REPLACE-ME.lan:8080/oauth2"
 
+    # The server's DNS name — set it to the SAME DNSNAME you put in
+    # update-server/.env, because it is the app-bundle's container-registry host.
+    # First-boot enroll pins this name to the server IP in the board's /etc/hosts
+    # so app install works on a LAN with no DNS/mDNS (docs/04). It defaults to
+    # demo-server.local in kas/common.yml; override it here unless your server is
+    # literally named that, or app install fails with "lookup <name>: no such host".
+    FIO_DNSNAME = "REPLACE-ME.lan"
+
     # Registration token minted in the update-server UI (admin → API tokens).
     # Empty or left as the placeholder => auto-register stays inert.
     DOORBELL_REG_TOKEN = "REPLACE-WITH-MINTED-DEVICE-TOKEN"

@@ -173,9 +173,11 @@ PerfProfile.SetPerfProfileGlobal(PerfProfile.BURST)
 outs = det.Inference([preprocessed_nchw_float32])                  # ~2 ms on the HTP
 ```
 
-In the container, `start.sh` pins `DOORBELL_SOC_TAG=qcs9075` and warns if the board's HTP skel isn't v73 —
-a guard against running this IQ‑9075 image on the wrong hardware. [docs/02](02-app-container.md) covers the
-`start.sh` setup in full.
+In the container, `start.sh` pins `DOORBELL_SOC_TAG=qcs9075` so the app loads the v73 pair. The HTP *skel*
+(`libQnnHtpV73Skel.so`) is **not** on the board — it ships inside the `qai-appbuilder` wheel — so `start.sh`
+only looks for the board's FastRPC *shell*; if it can't find one it says so plainly and starts on CPU rather
+than spinning on a dead DSP session. [docs/02](02-app-container.md) covers the `start.sh` setup in full,
+including why requiring the skel on‑board was the cause of a real UI freeze.
 
 ## Measured payoff
 
